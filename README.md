@@ -91,3 +91,9 @@ Scroll About forward/back and compare its counter to actual scroll geometry;
 also check deep links, reverse navigation, reduced-motion changes, no-JS/
 blocked-module/WebGL fallbacks, nested controls, overflow and keyboard access.
 Use DNT and block POSTs as described above; do not send real inquiries.
+
+## v2 toy scenes
+
+- `v2-scenes.js` draws the small 3D toys (service emblems, hero floaters, the process track with the walking robot, the contact paper plane) with one shared WebGL context that blits into per-scene 2D canvases. Without WebGL the line icons and plain tabs stay.
+- `v2.js` runs the project device stages (thumbnails swap the screenshot, pointer tilt).
+- `v2.css` styles all of the above and the phone-body coverflow cards.

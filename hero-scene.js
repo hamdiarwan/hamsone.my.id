@@ -145,7 +145,7 @@ function startScene() {
 
   const about = createAboutScene({ renderer, scene, camera, world, hamdi, stage });
   let frame = 0, visible = true, failed = false, lastFrame = 0, time = 0;
-  let targetX = 0, targetY = 0;
+  let targetX = 0, targetY = 0, dragStart = null, dragX = 0;
   function resize() {
     const width = stage.clientWidth, height = stage.clientHeight;
     if (!width || !height) return;
@@ -176,7 +176,7 @@ function startScene() {
     // 30fps is ample for subtle idle motion and limits work on phones.
     if (now - lastFrame >= 1000 / 30) {
       time = now * 0.001;
-      world.rotation.y += (targetX - world.rotation.y) * 0.065;
+      world.rotation.y += (targetX + dragX - world.rotation.y) * (dragStart === null ? 0.065 : 0.3);
       world.rotation.x += (targetY - world.rotation.x) * 0.065;
       renderStill(); lastFrame = now;
     }
@@ -220,6 +220,19 @@ function startScene() {
     targetY = ((event.clientY - rect.top) / rect.height - 0.5) * 0.05;
   });
   stage.addEventListener('pointerleave', () => { targetX = 0; targetY = 0; });
+  // Mouse-only drag to spin the desk; touch keeps scrolling the page.
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse' || event.button || motion.matches) return;
+    dragStart = event.clientX - dragX / 0.008;
+    stage.setPointerCapture(event.pointerId);
+    stage.classList.add('is-dragging');
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (dragStart !== null) dragX = Math.max(-1.4, Math.min(1.4, (event.clientX - dragStart) * 0.008));
+  });
+  const endDrag = () => { dragStart = null; dragX = 0; stage.classList.remove('is-dragging'); };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault(); failed = true; cancelAnimationFrame(frame);
     stage.classList.remove('scene-ready');
