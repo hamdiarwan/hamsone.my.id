@@ -247,11 +247,19 @@ function setupProcess() {
     if (reduced.matches) paint(view, 0);
   }
   tabs.forEach((tab, index) => tab.addEventListener('click', () => go(index)));
+  // Pick the stop whose pad or prop is drawn nearest to the click.
   canvas.addEventListener('click', event => {
     const bounds = canvas.getBoundingClientRect();
-    const part = (event.clientX - bounds.left) / bounds.width;
-    const next = compact.matches ? (active + (part < 0.35 ? tabs.length - 1 : 1)) % tabs.length : clamp(Math.floor(part * tabs.length), 0, tabs.length - 1);
-    tabs[next].click();
+    const point = new THREE.Vector3();
+    let nearest = active, best = Infinity;
+    tabs.forEach((_, index) => {
+      for (const [y, z] of [[0.1, 0.45], [0.7, -0.75]]) {
+        point.set(x(index), y, z).project(view.camera);
+        const distance = Math.hypot((point.x + 1) / 2 * bounds.width + bounds.left - event.clientX, (1 - point.y) / 2 * bounds.height + bounds.top - event.clientY);
+        if (distance < best) { best = distance; nearest = index; }
+      }
+    });
+    tabs[nearest].click();
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerType === 'touch') return;
