@@ -59,9 +59,8 @@ function plane(g) {
   g.rotation.set(0.5, 0, 0.2);
 }
 function telegram(g) {
-  const craft = new THREE.Group(); g.add(craft); plane(craft);
-  const ring = kit.mesh(g, new THREE.TorusGeometry(1.15, 0.035, 8, 48), LEAF, [0, 0, 0]);
-  ring.rotation.set(1.25, 0, 0.3);
+  kit.cylinder(g, 1.08, 1.08, 0.34, NAVY, [0, 0, 0]).rotation.x = Math.PI / 2;
+  const craft = new THREE.Group(); craft.position.set(-0.06, -0.04, 0.34); craft.scale.setScalar(0.74); g.add(craft); plane(craft);
   return { craft };
 }
 function whatsapp(g) {
@@ -72,6 +71,8 @@ function whatsapp(g) {
   const phone = new THREE.Group(); phone.position.set(0, 0.08, 0.46); phone.rotation.z = -0.75; g.add(phone);
   limb(phone, [-0.38, 0, 0], [0.38, 0, 0], 0.085, CREAM);
   for (const side of [-1, 1]) ball(phone, [0.2, 0.16, 0.13], CREAM, [side * 0.46, 0.1, 0.02]);
+  // Same handset on the back, so the bubble never turns into a blank blob.
+  const back = phone.clone(); back.position.z = -0.46; back.rotation.set(0, Math.PI, 0.75); g.add(back);
 }
 function website(g) {
   const { box, ball, mesh } = kit;
@@ -143,10 +144,10 @@ function emblemTick(view, time, aspect) {
   const { camera, group, half, phase = 0 } = view;
   camera.left = -half * aspect; camera.right = half * aspect; camera.top = half; camera.bottom = -half;
   camera.position.set(2.4, 1.7, 6); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
-  group.rotation.y = -0.35 + Math.sin(time * 0.9 + phase) * 0.32 + view.sx * 0.9 + view.spin;
+  group.rotation.y = -0.3 + Math.sin(time * 0.9 + phase) * 0.26 + view.sx * 0.9 + view.spin;
   group.rotation.x = view.sy * 0.5;
   group.position.y = Math.sin(time * 1.5 + phase) * 0.07;
-  if (view.parts.craft) view.parts.craft.rotation.x = Math.sin(time * 1.8) * 0.22;
+  if (view.parts.craft) view.parts.craft.rotation.x = 1.15 + Math.sin(time * 1.8) * 0.16;
   if (view.parts.cursor) view.parts.cursor.position.y = -0.5 + Math.abs(Math.sin(time * 2.2)) * 0.12;
 }
 const builders = { discord, telegram, whatsapp, website };
@@ -282,7 +283,7 @@ function setupContact() {
     tick(view, time, aspect) {
       const { camera, group, parts } = view, half = 1.7;
       camera.left = -half * aspect; camera.right = half * aspect; camera.top = half; camera.bottom = -half;
-      camera.position.set(2.2, 2.2, 6); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
+      camera.position.set(2.2, 4.2, 6); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
       const flight = clamp((performance.now() / 1000 - sent) / 1.5, 0, 1);
       const away = flight < 1 ? Math.sin(flight * Math.PI) : 0;
       parts.craft.position.set(away * 5.5, Math.sin(time * 1.4) * 0.14 + away * 1.6, 0);
