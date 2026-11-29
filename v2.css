@@ -17,10 +17,10 @@
 .hero-floaters .emblem { position: absolute; width: clamp(54px, 7vw, 92px); height: clamp(54px, 7vw, 92px); animation: floaty 6s ease-in-out infinite; }
 .hero-floaters .emblem:nth-child(1) { left: 4%; top: 30%; }
 .hero-floaters .emblem:nth-child(2) { right: 9%; top: 9%; animation-delay: -2s; }
-.hero-floaters .emblem:nth-child(3) { left: 9%; bottom: 9%; animation-delay: -4s; }
+.hero-floaters .emblem:nth-child(3) { left: 0; top: 52%; animation-delay: -4s; }
 @keyframes floaty { 50% { translate: 0 -12px; } }
 .hero-drag-hint { display: none; }
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .hero-stage.scene-ready { cursor: grab; }
   .hero-stage.is-dragging { cursor: grabbing; }
   .hero-stage.scene-ready ~ .hero-drag-hint { display: block; position: absolute; left: 14%; bottom: 2%; margin: 0; color: #6a786c; font: 10px "JetBrains Mono", monospace; transform: rotate(2deg); }
