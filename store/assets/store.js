@@ -9,7 +9,7 @@
 
   var PRODUCTS = {
     netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 5 },
-    'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 2000, max: 500 }
+    'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 }
   };
   var STATUS = {
     pending: ['Menunggu pembayaran', 'warn'],
