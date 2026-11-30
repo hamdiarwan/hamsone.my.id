@@ -8,7 +8,7 @@
   var WA_ADMIN = 'https://wa.me/6281289002318';
 
   var PRODUCTS = {
-    netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 5 },
+    netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 }
   };
   var STATUS = {
@@ -266,7 +266,7 @@
            available_real (Netflix). Reff tidak punya batas stok,
            jadi hanya di-clamp ke max_qty. */
         var cap = found.max_qty;
-        if (typeof found.available_real === 'number') cap = Math.min(cap, found.available_real);
+        if (typeof found.available_real === 'number' && found.available_real > 0) cap = Math.min(cap, found.available_real);
         qty = Math.max(1, Math.min(qty, cap));
       }
       renderSummary();
