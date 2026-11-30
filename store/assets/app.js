@@ -5,9 +5,11 @@ const rp = n => 'Rp' + n.toLocaleString('id-ID');
 $$('[data-toggle]').forEach(b => b.addEventListener('click', () => $(b.dataset.toggle).classList.toggle('open')));
 
 $$('.qty').forEach(q => {
-  const i = $('input', q), min = +i.min || 1, max = +i.max || 99;
+  const i = $('input', q), min = +i.min || 1;
   const upd = () => {
-    i.value = Math.max(min, Math.min(max, +i.value || min));
+    /* max dibaca tiap kali dari atribut input (bukan nilai saat load),
+       supaya batas dinamis dari store.js (mis. stok Netflix) dihormati. */
+    i.value = Math.max(min, Math.min(+i.max || 99, +i.value || min));
     $$('[data-total]').forEach(t => t.textContent = rp(i.value * +t.dataset.total));
     $$('[data-qty]').forEach(t => t.textContent = i.value);
   };

@@ -150,7 +150,8 @@ details.faq p{color:var(--muted);margin-top:12px;max-width:640px}
 .buy{position:sticky;top:96px}
 .qty{display:inline-flex;align-items:center;border:1px solid var(--line-2);border-radius:999px;height:48px;background:var(--surface-2)}
 .qty button{width:48px;height:46px;background:none;border:0;font-size:1.2rem;cursor:pointer;color:var(--text)}
-.qty input{width:56px;text-align:center;background:none;border:0;font-weight:800;font-size:1rem;-moz-appearance:textfield}
+.qty input{width:56px;text-align:center;background:none;border:0;font-weight:800;font-size:1rem;-moz-appearance:textfield;appearance:textfield}
+.qty input::-webkit-outer-spin-button,.qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .qty input:focus{outline:none}
 .spec{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:20px}
 .spec div{padding:16px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
