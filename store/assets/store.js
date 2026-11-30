@@ -20,6 +20,21 @@
     failed: ['Gagal', 'bad']
   };
 
+  /* Biaya layanan QRIS dibebankan ke pembeli (fee_bearer=customer,
+     disetel di dashboard BeliBayar 30 Nov 2026): 0,7% untuk nominal
+     di bawah Rp100.000, 0,71% mulai Rp100.000. BeliBayar membulatkan
+     fee ke atas — terverifikasi live: 0,7% × Rp1.800 = Rp12,6 -> Rp13;
+     0,7% × Rp3.600 = Rp25,2 -> Rp26. Angka di checkout ini estimasi;
+     yang tampil di halaman pembayaran adalah angka persis dari
+     BeliBayar (payment.amount = total kotor yang harus dibayar). */
+  function qrisFee(total) {
+    var rate = total < 100000 ? 0.007 : 0.0071;
+    return Math.ceil(total * rate);
+  }
+  function qrisRateLabel(total) {
+    return total < 100000 ? '0,7%' : '0,71%';
+  }
+
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function rp(n) { return 'Rp' + Number(n || 0).toLocaleString('id-ID'); }
@@ -193,6 +208,7 @@
     }
     function renderSummary() {
       var total = product.price * qty;
+      var fee = qrisFee(total);
       var ico = productId === 'netflix'
         ? '<div class="ico" style="margin:0;background:rgba(229,9,20,.15);color:var(--netflix);font-weight:800">N</div>'
         : '<div class="ico" style="margin:0;background:rgba(139,92,246,.15);color:var(--muse);font-weight:800">M</div>';
@@ -202,9 +218,9 @@
         (productId === 'netflix' ? ' · Garansi 25–30 hari' : '') + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
-        '<div class="kv"><span>Biaya layanan</span><span>Rp0</span></div>' +
-        '<div class="kv total"><span>Total bayar</span><span>' + rp(total) + '</span></div>';
-      submitBtn.textContent = 'Bayar ' + rp(total) + ' →';
+        '<div class="kv"><span>Biaya layanan (QRIS ' + qrisRateLabel(total) + ')</span><span>' + rp(fee) + '</span></div>' +
+        '<div class="kv total"><span>Total bayar</span><span>' + rp(total + fee) + '</span></div>';
+      submitBtn.textContent = 'Bayar ' + rp(total + fee) + ' →';
     }
     /* Harga resmi dari API; kalau API tidak terjangkau, pakai harga lokal. */
     api('/api/products').then(function (data) {
@@ -274,6 +290,11 @@
       var pay = (order.payments || [])[0] || {};
       var p = PRODUCTS[order.product_id] || { name: order.product_id, unit: '', price: order.unit_price };
       var total = order.total;
+      /* Total kotor yang harus dibayar = payment.amount dari BeliBayar
+         (harga + fee). Kalau tidak ada (order lama sebelum fee ke
+         pembeli), fee 0 dan total bayar = harga. */
+      var gross = (pay.amount && pay.amount > total) ? pay.amount : total;
+      var fee = gross - total;
       deadline = (order.created_at || 0) + 600; /* masa bayar 10 menit sejak pesanan dibuat */
       box.innerHTML =
         '<div class="co"><div class="card pad-lg">' +
@@ -295,8 +316,8 @@
         '<div><b>' + esc(p.name) + '</b><div class="dim" style="font-size:.84rem">' + order.qty + ' ' + p.unit + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + order.qty + ' × ' + rp(order.unit_price) + '</span></div>' +
-        '<div class="kv"><span>Biaya layanan</span><span>Rp0</span></div>' +
-        '<div class="kv total"><span>Total bayar</span><span>' + rp(total) + '</span></div>' +
+        '<div class="kv"><span>Biaya layanan (QRIS ' + qrisRateLabel(total) + ')</span><span>' + rp(fee) + '</span></div>' +
+        '<div class="kv total"><span>Total bayar</span><span>' + rp(gross) + '</span></div>' +
         '<div class="note" style="margin-top:18px"><span>Simpan nomor invoice buat cek pesanan kapan saja.</span></div></aside></div>';
       $('#pay-check').addEventListener('click', function () { checkOnce(); });
       startTimers();
