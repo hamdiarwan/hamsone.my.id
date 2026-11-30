@@ -175,7 +175,7 @@
     });
   }
 
-  /* ---- Halaman produk (netflix.html, muse-ai.html) ---- */
+  /* ---- Halaman produk (netflix, muse-ai) ---- */
   function initProductPage(productId) {
     var qtyInput = $('.qty input');
     var link = $('#buy-link');
@@ -187,7 +187,7 @@
     var effectiveMax = PRODUCTS[productId].max;
     function sync() {
       var q = Math.max(1, Math.min(effectiveMax, parseInt(qtyInput.value, 10) || 1));
-      var href = 'checkout.html?product=' + productId + '&qty=' + q;
+      var href = 'checkout?product=' + productId + '&qty=' + q;
       if (noteInput && noteInput.value.trim()) href += '&note=' + encodeURIComponent(noteInput.value.trim());
       link.setAttribute('href', href);
     }
@@ -295,7 +295,7 @@
           buyer_note: note || null, payment_method: 'qris'
         })
       }).then(function (data) {
-        location.href = 'pembayaran.html?ref=' + encodeURIComponent(data.order.reference);
+        location.href = 'pembayaran?ref=' + encodeURIComponent(data.order.reference);
       }).catch(function (err) {
         submitBtn.disabled = false;
         renderSummary();
@@ -314,7 +314,7 @@
     if (!box) return;
     var ref = params.get('ref') || '';
     if (!ref) {
-      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Nomor invoice tidak ada</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Link pembayaran ini tidak lengkap. Buat pesanan baru dari halaman produk.</p><a class="btn btn-primary btn-sm" href="index.html#produk">Lihat produk</a></div>';
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Nomor invoice tidak ada</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Link pembayaran ini tidak lengkap. Buat pesanan baru dari halaman produk.</p><a class="btn btn-primary btn-sm" href="./#produk">Lihat produk</a></div>';
       return;
     }
     var pollTimer = null, tickTimer = null, pollCount = 0, deadline = 0;
@@ -354,7 +354,7 @@
         /* B2: "Ganti pesanan" kembali ke halaman PRODUK (bukan checkout
            dengan qty yang sama) supaya qty bisa diturunkan saat stok
            kurang, bukan loop gagal yang sama. */
-        '<div class="row between wrapf"><a class="btn btn-ghost" href="' + (order.product_id === 'netflix' ? 'netflix.html' : 'muse-ai.html') + '">Ganti pesanan</a>' +
+        '<div class="row between wrapf"><a class="btn btn-ghost" href="' + (order.product_id === 'netflix' ? 'netflix' : 'muse-ai') + '">Ganti pesanan</a>' +
         '<button class="btn btn-primary" id="pay-check">Saya sudah bayar</button></div>' +
         '<div class="err" id="pay-error" style="margin-top:16px"></div>' +
         '</div>' +
@@ -376,7 +376,7 @@
       stopTimers();
       box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">✕</div><h3>Waktu pembayaran habis</h3>' +
         '<p class="muted" style="margin:8px auto 18px;max-width:380px">Pesanan <span class="mono">' + esc(order.reference) + '</span> dibatalkan otomatis. Silakan buat pesanan baru.</p>' +
-        '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix.html' : 'muse-ai.html') + '">Pesan lagi</a></div>';
+        '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix' : 'muse-ai') + '">Pesan lagi</a></div>';
     }
 
     function startTimers() {
@@ -405,7 +405,7 @@
       return api('/api/orders/' + encodeURIComponent(ref) + '/refresh').then(function (order) {
         if (order.status === 'paid' || order.status === 'paid_unfulfilled') {
           stopTimers();
-          location.href = 'sukses.html?ref=' + encodeURIComponent(ref);
+          location.href = 'sukses?ref=' + encodeURIComponent(ref);
         } else if (order.status === 'expired' || order.status === 'cancelled') {
           renderExpired(order);
         }
@@ -434,7 +434,7 @@
 
     api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
       if (order.status === 'paid' || order.status === 'paid_unfulfilled') {
-        location.href = 'sukses.html?ref=' + encodeURIComponent(ref);
+        location.href = 'sukses?ref=' + encodeURIComponent(ref);
         return;
       }
       if (order.status === 'expired' || order.status === 'cancelled') {
@@ -445,7 +445,7 @@
     }).catch(function (err) {
       box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Pesanan tidak ditemukan</h3>' +
         '<p class="muted" style="margin:8px auto 18px;max-width:380px">' + esc(err.message) + '</p>' +
-        '<a class="btn btn-primary btn-sm" href="index.html#produk">Lihat produk</a></div>';
+        '<a class="btn btn-primary btn-sm" href="./#produk">Lihat produk</a></div>';
     });
   }
 
@@ -455,7 +455,7 @@
     if (!box) return;
     var ref = params.get('ref') || '';
     if (!ref) {
-      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Nomor invoice tidak ada</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Buka halaman ini dari link setelah pembayaran, atau lacak pesananmu lewat Cek pesanan.</p><a class="btn btn-primary btn-sm" href="cek-pesanan.html">Cek pesanan</a></div>';
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Nomor invoice tidak ada</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Buka halaman ini dari link setelah pembayaran, atau lacak pesananmu lewat Cek pesanan.</p><a class="btn btn-primary btn-sm" href="cek-pesanan">Cek pesanan</a></div>';
       return;
     }
     box.innerHTML = loadingHtml('Memuat pesanan…');
@@ -474,7 +474,7 @@
       if (order.status === 'pending') {
         box.innerHTML = '<div class="card pad-lg center"><div class="state-ico warn">◷</div><h3>Pembayaran belum terkonfirmasi</h3>' +
           '<p class="muted" style="margin:8px auto 18px;max-width:420px">Pesanan <span class="mono">' + esc(order.reference) + '</span> masih menunggu pembayaran. Kalau kamu sudah bayar, tunggu sebentar lalu cek lagi.</p>' +
-          '<div class="row wrapf" style="justify-content:center"><a class="btn btn-primary btn-sm" href="pembayaran.html?ref=' + esc(order.reference) + '">Lanjut bayar</a>' +
+          '<div class="row wrapf" style="justify-content:center"><a class="btn btn-primary btn-sm" href="pembayaran?ref=' + esc(order.reference) + '">Lanjut bayar</a>' +
           '<button class="btn btn-ghost btn-sm" id="success-recheck">Cek lagi</button></div></div>';
         $('#success-recheck').addEventListener('click', function () { location.reload(); });
         return;
@@ -505,8 +505,8 @@
         '<button class="btn btn-ghost btn-sm" data-copy="' + esc(order.reference) + '">Salin nomor invoice</button></div>' +
         '<div class="note" style="margin-top:16px"><span>Simpan nomor ini baik-baik, dibutuhkan untuk cek pesanan &amp; klaim garansi.</span></div>' +
         '<div class="stack" style="margin-top:24px">' + deliveries + '</div>' +
-        '<div class="row wrapf" style="justify-content:center;margin-top:24px"><a class="btn btn-ghost" href="cek-pesanan.html?ref=' + esc(order.reference) + '">Lihat status pesanan</a>' +
-        '<a class="btn btn-ghost" href="index.html">Kembali ke beranda</a></div>';
+        '<div class="row wrapf" style="justify-content:center;margin-top:24px"><a class="btn btn-ghost" href="cek-pesanan?ref=' + esc(order.reference) + '">Lihat status pesanan</a>' +
+        '<a class="btn btn-ghost" href="./">Kembali ke beranda</a></div>';
     }
   }
 
@@ -542,11 +542,11 @@
     function orderDetailHtml(order) {
       var action = '';
       if (order.status === 'pending') {
-        action = '<a class="btn btn-primary btn-sm" href="pembayaran.html?ref=' + esc(order.reference) + '">Bayar sekarang</a>';
+        action = '<a class="btn btn-primary btn-sm" href="pembayaran?ref=' + esc(order.reference) + '">Bayar sekarang</a>';
       } else if (order.status === 'paid') {
-        action = '<a class="btn btn-primary btn-sm" href="sukses.html?ref=' + esc(order.reference) + '">Lihat detail akun</a>';
+        action = '<a class="btn btn-primary btn-sm" href="sukses?ref=' + esc(order.reference) + '">Lihat detail akun</a>';
       } else if (order.status === 'expired' || order.status === 'cancelled') {
-        action = '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix.html' : 'muse-ai.html') + '">Pesan lagi</a>';
+        action = '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix' : 'muse-ai') + '">Pesan lagi</a>';
       } else {
         action = '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">Hubungi admin</a>';
       }
@@ -565,7 +565,7 @@
         '<p class="muted" style="margin-top:6px;font-size:.9rem">' + rp(order.total) + ' · ' + fmtDate(order.created_at) +
         (order.delivered ? ' · Terkirim' : '') + '</p></div>' +
         '<div class="row wrapf">' + statusBadge(order.status) +
-        '<a class="btn btn-ghost btn-sm" href="cek-pesanan.html?ref=' + esc(order.reference) + '">Lihat detail</a></div></div></div>';
+        '<a class="btn btn-ghost btn-sm" href="cek-pesanan?ref=' + esc(order.reference) + '">Lihat detail</a></div></div></div>';
     }
 
     function notFoundHtml(text) {
@@ -624,6 +624,24 @@
       searchByEmail(email0);
     }
   }
+
+  /* Anchor bersih: klik link ./#... saat sudah di beranda cukup scroll halus
+     dan URL tetap bersih di /store/ (tanpa #... menempel). Dari halaman lain
+     biarkan navigasi biasa supaya browser bisa lompat ke anchor tujuan. */
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[href^="./#"], a[href^="#"]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (href === '#') return;
+    var path = location.pathname.replace(/\/$/, '');
+    if (path !== '/store') return;
+    var id = href.charAt(0) === '.' ? href.slice(3) : href.slice(1);
+    var el = document.getElementById(id);
+    if (!el) return;
+    e.preventDefault();
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    history.replaceState(null, '', './');
+  });
 
   /* ---- Init ---- */
   initStock();

@@ -298,3 +298,5 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.9rem;min-width:640px}
 .spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line-2);border-top-color:var(--accent);margin:0 auto 16px;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .btn.is-disabled{opacity:.45;pointer-events:none}
+
+html{scroll-padding-top:88px}
