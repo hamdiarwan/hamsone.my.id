@@ -78,6 +78,14 @@
     return (PRODUCTS[id] && PRODUCTS[id].name) || id;
   }
 
+  /* Link/tombol beli yang masih .is-disabled tidak boleh bisa diklik.
+     pointer-events:none di CSS hanya menahan klik mouse; Enter lewat
+     keyboard tetap memicu click, jadi cegah juga di sini. */
+  document.addEventListener('click', function (e) {
+    var dis = e.target.closest ? e.target.closest('a.is-disabled, button.is-disabled') : null;
+    if (dis) e.preventDefault();
+  });
+
   /* Salin (untuk konten yang dirender dinamis; yang statis sudah diurus app.js) */
   document.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-copy]') : null;
@@ -124,9 +132,24 @@
           btn.textContent = 'Stok habis';
           var note = $('#stock-note');
           if (note) note.hidden = false;
+        } else if (p.id === 'netflix') {
+          /* Stok dikonfirmasi tersedia: aktifkan tombol yang sejak
+             first paint nonaktif. */
+          btn.classList.remove('is-disabled');
+          btn.removeAttribute('aria-disabled');
         }
       });
-    }).catch(function () { /* API tidak terjangkau: biarkan label desain apa adanya */ });
+    }).catch(function () {
+      /* API tidak terjangkau: jangan tampilkan klaim stok apa pun.
+         Badge Netflix jadi netral, tombol beli tetap nonaktif —
+         checkout juga butuh API, jadi tidak ada pembelian yang lolos. */
+      badges.forEach(function (el) {
+        if (el.getAttribute('data-stock-for') === 'netflix') {
+          el.className = 'badge';
+          el.textContent = 'Stok tidak diketahui';
+        }
+      });
+    });
   }
 
   /* ---- Halaman produk (netflix.html, muse-ai.html) ---- */
