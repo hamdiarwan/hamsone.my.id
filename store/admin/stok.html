@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://api.hamsone.my.id; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stok · Admin — HamsOne Store</title>
 <link rel="icon" href="../assets/logo-icon.svg">
@@ -17,7 +18,7 @@
 
 <div class="grid-4" style="margin-bottom:20px"><div class="stat"><span>Tersedia</span><b id="stock-avail">0</b><small class="muted">Profile Netflix asli</small></div><div class="stat"><span>Terjual</span><b id="stock-sold">0</b><small class="muted">Total terjual</small></div><div class="stat"><span>Total stok</span><b id="stock-total">0</b><small class="muted">Profile Netflix asli</small></div></div>
 <div class="grid-2 split-b">
-<form class="card" id="stock-add-form"><h3 style="margin-bottom:6px">Tambah stok</h3><p class="muted" style="font-size:.88rem;margin-bottom:18px">Satu baris satu profile.</p>
+<form class="card" id="stock-add-form" method="post"><h3 style="margin-bottom:6px">Tambah stok</h3><p class="muted" style="font-size:.88rem;margin-bottom:18px">Satu baris satu profile.</p>
 <div class="field"><label class="label">Produk</label><select class="select"><option>Netflix Premium 4K Shared</option></select></div>
 <div class="field"><label class="label">Data akun</label><textarea class="textarea" id="stock-lines" placeholder="email|password|nama profile|PIN&#10;akun1@contoh.com|rahasia|User 1|1234&#10;akun1@contoh.com|rahasia|User 2|5678"></textarea><p class="hint">Format: email|password|nama profile|PIN</p></div>
 

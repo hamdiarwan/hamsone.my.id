@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://api.hamsone.my.id; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Login admin — HamsOne Store</title>
 <link rel="icon" href="../assets/logo-icon.svg">
@@ -15,7 +16,7 @@
 <div class="auth-side"><a class="logo" href="../index.html"><img src="../assets/logo-icon.svg" alt="">HamsOne<b>Store</b></a>
 <div><h2>Kelola toko<br>dari satu tempat.</h2><p class="muted" style="margin-top:14px;max-width:380px">Stok, pesanan, dan pembayaran HamsOne Store.</p></div>
 <p class="dim" style="font-size:.84rem">Khusus admin. Akses dicatat.</p></div>
-<div class="auth-main"><form class="auth-box" id="admin-login-form">
+<div class="auth-main"><form class="auth-box" id="admin-login-form" method="post">
 <div style="margin-bottom:30px"><img src="../assets/logo-icon.svg" width="44" alt=""><h2 style="font-size:1.8rem;margin-top:22px">Masuk admin</h2><p class="muted" style="margin-top:6px">Masukkan password admin.</p></div>
 <div class="field"><label class="label">Password</label><input class="input" id="admin-password" type="password" placeholder="••••••••" autocomplete="current-password"></div>
 <label class="row" style="margin:18px 0;font-size:.9rem;color:var(--muted)"><input type="checkbox" id="admin-remember" style="accent-color:var(--accent);width:16px;height:16px"> Ingat perangkat ini</label>

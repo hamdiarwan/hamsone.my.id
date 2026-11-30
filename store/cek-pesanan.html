@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://api.hamsone.my.id; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cek pesanan — HamsOne Store</title>
 <link rel="icon" href="assets/logo-icon.svg">
@@ -23,11 +24,11 @@
 <div class="center"><span class="eyebrow">Cek pesanan</span><h2 style="margin-top:10px">Lacak pesanan kamu</h2><p class="muted" style="margin-top:10px">Masukkan nomor invoice, atau email yang dipakai saat belanja. Tanpa login.</p></div>
 <div class="center" style="margin:28px 0 22px"><div class="tabs"><button class="on" data-tab="inv">Nomor invoice</button><button data-tab="email">Email</button></div></div>
 <div data-pane="inv" class="on">
-<form class="row" id="track-invoice-form"><input class="input mono" id="track-invoice" placeholder="HS-20261130-XXXXXX" autocomplete="off"><button class="btn btn-primary" type="submit">Cek</button></form>
+<form class="row" id="track-invoice-form" method="post"><input class="input mono" id="track-invoice" placeholder="HS-20261130-XXXXXXXX" autocomplete="off"><button class="btn btn-primary" type="submit">Cek</button></form>
 <p class="hint center" style="margin-top:10px">Nomor invoice ada di halaman sukses dan di email struk pesananmu.</p>
 </div>
 <div data-pane="email">
-<form class="row" id="track-email-form"><input class="input" id="track-email" type="email" placeholder="nama@email.com" autocomplete="email"><button class="btn btn-primary" type="submit">Cek</button></form>
+<form class="row" id="track-email-form" method="post"><input class="input" id="track-email" type="email" placeholder="nama@email.com" autocomplete="email"><button class="btn btn-primary" type="submit">Cek</button></form>
 <p class="hint center" style="margin-top:10px">Pencarian lewat email hanya menampilkan ringkasan. Detail lengkap (termasuk akun) hanya bisa dibuka lewat nomor invoice.</p>
 </div>
 <div id="track-result" style="margin-top:28px"></div>

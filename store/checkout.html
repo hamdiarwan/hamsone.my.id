@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://api.hamsone.my.id; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Checkout — HamsOne Store</title>
 <link rel="icon" href="assets/logo-icon.svg">
@@ -20,7 +21,7 @@
 </div></header>
 
 <div class="wrap"><div class="steps-bar"><span class="on"><i>1</i>Pesanan</span><hr><span class=""><i>2</i>Pembayaran</span><hr><span class=""><i>3</i>Selesai</span></div>
-<form id="checkout-form" novalidate>
+<form id="checkout-form" novalidate method="post">
 <div class="co">
 <div class="stack">
 <div class="card pad-lg"><h3 style="margin-bottom:6px">Kontak pengiriman</h3><p class="muted" style="font-size:.9rem;margin-bottom:20px">Pesanan dan invoice dikirim ke email ini. Tanpa bikin akun.</p>
