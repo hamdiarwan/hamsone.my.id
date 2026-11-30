@@ -22,14 +22,22 @@
 
   /* Biaya layanan QRIS dibebankan ke pembeli (fee_bearer=customer,
      disetel di dashboard BeliBayar 30 Nov 2026): 0,7% untuk nominal
-     di bawah Rp100.000, 0,71% mulai Rp100.000. BeliBayar membulatkan
-     fee ke atas — terverifikasi live: 0,7% × Rp1.800 = Rp12,6 -> Rp13;
-     0,7% × Rp3.600 = Rp25,2 -> Rp26. Angka di checkout ini estimasi;
-     yang tampil di halaman pembayaran adalah angka persis dari
-     BeliBayar (payment.amount = total kotor yang harus dibayar). */
+     di bawah Rp100.000, 0,71% mulai Rp100.000. BeliBayar memakai
+     GROSS-UP, bukan base + ceil(base x rate): total kotor yang
+     dibayar = ceil(total / (1 - rate)), fee = gross - total.
+     Tier rate diambil dari total dasar (base); perilaku tepat di
+     batas tier (total = Rp100.000) belum terverifikasi di gateway.
+     Terverifikasi cocok dengan gateway: 1x reff Rp1.800 -> gross
+     Rp1.813 (fee 13); 2x reff Rp3.600 -> Rp3.626 (fee 26);
+     100x reff Rp180.000 -> Rp181.288 (fee 1.288);
+     1x Netflix Rp24.000 -> Rp24.170 (fee 170);
+     2x Netflix Rp48.000 -> Rp48.339 (fee 339).
+     Angka di checkout ini estimasi; yang tampil di halaman
+     pembayaran adalah angka persis dari BeliBayar (payment.amount
+     = total kotor yang harus dibayar). */
   function qrisFee(total) {
     var rate = total < 100000 ? 0.007 : 0.0071;
-    return Math.ceil(total * rate);
+    return Math.ceil(total / (1 - rate)) - total;
   }
   function qrisRateLabel(total) {
     return total < 100000 ? '0,7%' : '0,71%';
@@ -173,8 +181,12 @@
     var link = $('#buy-link');
     if (!qtyInput || !link) return;
     var noteInput = $('#reff-link');
+    var stockHint = $('#stock-hint');
+    /* Batas qty efektif: default = PRODUCTS.max; untuk Netflix
+       dipersempit ke stok tersedia setelah /api/products menjawab. */
+    var effectiveMax = PRODUCTS[productId].max;
     function sync() {
-      var q = Math.max(1, Math.min(PRODUCTS[productId].max, parseInt(qtyInput.value, 10) || 1));
+      var q = Math.max(1, Math.min(effectiveMax, parseInt(qtyInput.value, 10) || 1));
       var href = 'checkout.html?product=' + productId + '&qty=' + q;
       if (noteInput && noteInput.value.trim()) href += '&note=' + encodeURIComponent(noteInput.value.trim());
       link.setAttribute('href', href);
@@ -183,6 +195,22 @@
     $$('.qty button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(sync, 0); }); });
     if (noteInput) noteInput.addEventListener('input', sync);
     sync();
+    /* B2: batasi qty Netflix ke stok tersedia (available_real dari API).
+       Reff tidak punya batas stok, jadi tidak di-clamp. */
+    if (productId === 'netflix') {
+      api('/api/products').then(function (data) {
+        var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
+        if (!found || typeof found.available_real !== 'number') return;
+        effectiveMax = Math.max(1, Math.min(PRODUCTS[productId].max, found.available_real));
+        qtyInput.max = effectiveMax;
+        if (parseInt(qtyInput.value, 10) > effectiveMax) qtyInput.value = effectiveMax;
+        if (stockHint && found.available_real > 0 && found.available_real < 5) {
+          stockHint.textContent = 'Stok tersisa ' + found.available_real + ' profile';
+          stockHint.hidden = false;
+        }
+        sync();
+      }).catch(function () { /* API gagal: tetap pakai batas default (max 5). */ });
+    }
   }
 
   /* ---- Checkout ---- */
@@ -198,7 +226,14 @@
     var reffField = $('#field-reff');
     var reffInput = $('#f-reff');
     var product = base;
-    if (!base) { showErr(errBox, 'Produk tidak dikenal. Kembali ke beranda dan pilih produk lagi.'); return; }
+    if (!base) {
+      /* B6: produk tidak dikenal — jangan biarkan ringkasan macet di
+         "Memuat ringkasan…" dengan tombol Bayar tetap aktif. */
+      summaryBox.innerHTML = '<p class="muted">Produk tidak dikenal. Kembali ke beranda dan pilih produk lagi.</p>';
+      submitBtn.disabled = true;
+      showErr(errBox, 'Produk tidak dikenal. Kembali ke beranda dan pilih produk lagi.');
+      return;
+    }
     qty = Math.min(qty, base.max);
     if (productId === 'muse-reff') {
       reffField.hidden = false;
@@ -225,7 +260,15 @@
     /* Harga resmi dari API; kalau API tidak terjangkau, pakai harga lokal. */
     api('/api/products').then(function (data) {
       var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
-      if (found) product = { name: found.name, unit: base.unit, price: found.price, max: found.max_qty };
+      if (found) {
+        product = { name: found.name, unit: base.unit, price: found.price, max: found.max_qty };
+        /* B2: clamp qty ke stok tersedia untuk produk yang punya
+           available_real (Netflix). Reff tidak punya batas stok,
+           jadi hanya di-clamp ke max_qty. */
+        var cap = found.max_qty;
+        if (typeof found.available_real === 'number') cap = Math.min(cap, found.available_real);
+        qty = Math.max(1, Math.min(qty, cap));
+      }
       renderSummary();
     }).catch(function () { renderSummary(); });
 
@@ -237,7 +280,9 @@
       var phone = $('#f-phone').value.trim();
       var note = productId === 'muse-reff' ? reffInput.value.trim() : '';
       if (!name) return showErr(errBox, 'Nama wajib diisi.');
-      if (email.indexOf('@') < 0 || email.indexOf('.') < 0) return showErr(errBox, 'Email tidak valid. Cek lagi ya.');
+      /* B5: validasi email dengan regex sederhana (form memakai
+         novalidate, jadi validasi manual ini satu-satunya penjaga). */
+      if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) return showErr(errBox, 'Email tidak valid. Cek lagi ya.');
       if (productId === 'muse-reff' && !note) return showErr(errBox, 'Link / kode referral wajib diisi.');
       submitBtn.disabled = true;
       submitBtn.textContent = 'Memproses…';
@@ -306,8 +351,12 @@
         '<div class="center">' + qrHtml(pay) +
         '<p class="muted" style="margin:18px auto 0;max-width:360px;font-size:.92rem">Scan pakai aplikasi e-wallet atau m-banking apa saja. Halaman ini otomatis berubah setelah pembayaran masuk.</p></div>' +
         '<div class="divider"></div>' +
-        '<div class="row between wrapf"><a class="btn btn-ghost" href="checkout.html?product=' + esc(order.product_id) + '&qty=' + order.qty + '">Ganti pesanan</a>' +
+        /* B2: "Ganti pesanan" kembali ke halaman PRODUK (bukan checkout
+           dengan qty yang sama) supaya qty bisa diturunkan saat stok
+           kurang, bukan loop gagal yang sama. */
+        '<div class="row between wrapf"><a class="btn btn-ghost" href="' + (order.product_id === 'netflix' ? 'netflix.html' : 'muse-ai.html') + '">Ganti pesanan</a>' +
         '<button class="btn btn-primary" id="pay-check">Saya sudah bayar</button></div>' +
+        '<div class="err" id="pay-error" style="margin-top:16px"></div>' +
         '</div>' +
         '<aside class="card pad-lg buy" style="margin-top:24px"><h3>Ringkasan</h3><div class="divider"></div>' +
         '<div class="row" style="gap:14px">' + (order.product_id === 'netflix'
@@ -319,7 +368,7 @@
         '<div class="kv"><span>Biaya layanan (QRIS ' + qrisRateLabel(total) + ')</span><span>' + rp(fee) + '</span></div>' +
         '<div class="kv total"><span>Total bayar</span><span>' + rp(gross) + '</span></div>' +
         '<div class="note" style="margin-top:18px"><span>Simpan nomor invoice buat cek pesanan kapan saja.</span></div></aside></div>';
-      $('#pay-check').addEventListener('click', function () { checkOnce(); });
+      $('#pay-check').addEventListener('click', function () { checkOnce('manual'); });
       startTimers();
     }
 
@@ -339,7 +388,7 @@
         if (left <= 0) {
           el.textContent = '00:00';
           clearInterval(tickTimer); tickTimer = null;
-          checkOnce(true); /* polling 10 detik akan mengambil status expired dari gateway */
+          checkOnce('timer'); /* polling 10 detik akan mengambil status expired dari gateway */
           return;
         }
         var m = Math.floor(left / 60), s = left % 60;
@@ -352,7 +401,7 @@
       if (tickTimer) clearInterval(tickTimer);
       pollTimer = null; tickTimer = null;
     }
-    function checkOnce(fromTimer) {
+    function checkOnce(source) {
       return api('/api/orders/' + encodeURIComponent(ref) + '/refresh').then(function (order) {
         if (order.status === 'paid' || order.status === 'paid_unfulfilled') {
           stopTimers();
@@ -362,12 +411,25 @@
         }
         /* Masih pending setelah deadline: biarkan polling mengambil
            status expired dari gateway di siklus berikutnya. */
-      }).catch(function () { if (fromTimer) poll(); });
+      }).catch(function () {
+        /* B3: pengecekan MANUAL yang gagal harus terlihat — sebelumnya
+           tombol diam total. Polling otomatis tetap diam (interval
+           10 detik akan mencoba lagi sendiri). */
+        if (source === 'manual') {
+          var eb = $('#pay-error');
+          if (eb) {
+            eb.textContent = 'Tidak bisa memeriksa pembayaran, coba lagi.';
+            eb.classList.add('on');
+          }
+        } else if (source === 'timer') {
+          poll();
+        }
+      });
     }
     function poll() {
       pollCount++;
       if (pollCount > 90) { stopTimers(); return; } /* ~15 menit */
-      checkOnce(false);
+      checkOnce('poll');
     }
 
     api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
@@ -399,6 +461,16 @@
     box.innerHTML = loadingHtml('Memuat pesanan…');
     api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
       if (order.status === 'paid') return renderPaid(order);
+      /* B4: pembayaran lunas tapi stok habis — jangan jatuh ke cabang
+         generik; jelaskan situasinya dan arahkan ke admin. */
+      if (order.status === 'paid_unfulfilled') {
+        box.innerHTML = '<div class="card pad-lg center"><div class="state-ico warn">!</div><h3>Pembayaran lunas, tapi stok habis</h3>' +
+          '<p class="muted" style="margin:8px auto 18px;max-width:420px">Pembayaran untuk pesanan <span class="mono">' + esc(order.reference) + '</span> sudah kami terima, tapi stok produk habis sebelum pesananmu diproses. Hubungi admin dengan nomor invoice ini untuk refund atau info restock.</p>' +
+          '<div class="row wrapf" style="justify-content:center"><button class="btn btn-primary btn-sm" id="success-recheck">Cek lagi</button>' +
+          '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">WhatsApp admin</a></div></div>';
+        $('#success-recheck').addEventListener('click', function () { location.reload(); });
+        return;
+      }
       if (order.status === 'pending') {
         box.innerHTML = '<div class="card pad-lg center"><div class="state-ico warn">◷</div><h3>Pembayaran belum terkonfirmasi</h3>' +
           '<p class="muted" style="margin:8px auto 18px;max-width:420px">Pesanan <span class="mono">' + esc(order.reference) + '</span> masih menunggu pembayaran. Kalau kamu sudah bayar, tunggu sebentar lalu cek lagi.</p>' +
@@ -428,7 +500,7 @@
       }).join('');
       box.innerHTML =
         '<div class="center"><div class="state-ico ok">✓</div><h2>Pembayaran berhasil</h2>' +
-        '<p class="muted" style="margin-top:10px">Pesanan <b>' + esc(productName(order.product_id)) + ' × ' + order.qty + '</b> sudah dikirim. Salinannya juga kami kirim ke email kamu.</p></div>' +
+        '<p class="muted" style="margin-top:10px">Pesanan <b>' + esc(productName(order.product_id)) + ' × ' + order.qty + '</b> sudah dikirim. Salinannya kami kirim ke email kamu — cek inbox (termasuk folder spam) bila belum masuk.</p></div>' +
         '<div class="invoice-big"><small>Nomor Invoice</small><strong>' + esc(order.reference) + '</strong>' +
         '<button class="btn btn-ghost btn-sm" data-copy="' + esc(order.reference) + '">Salin nomor invoice</button></div>' +
         '<div class="note" style="margin-top:16px"><span>Simpan nomor ini baik-baik, dibutuhkan untuk cek pesanan &amp; klaim garansi.</span></div>' +
@@ -458,6 +530,9 @@
         items.push('<li class="done">Pesanan dikirim<small>' + fmtDate(order.paid_at) + '</small></li>');
       } else if (order.status === 'paid') {
         items.push('<li>Pesanan dikirim<small>Diproses</small></li>');
+      } else if (order.status === 'paid_unfulfilled') {
+        /* B4: jangan jatuh ke cabang generik — stok habis setelah lunas. */
+        items.push('<li>Pesanan dikirim<small>Stok habis — hubungi admin</small></li>');
       } else if (order.status === 'expired' || order.status === 'cancelled') {
         items.push('<li class="done">' + (order.status === 'expired' ? 'Kedaluwarsa' : 'Dibatalkan') + '<small>' + fmtDate((order.created_at || 0) + 600) + '</small></li>');
       }

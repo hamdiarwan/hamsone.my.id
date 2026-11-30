@@ -61,6 +61,16 @@
   };
   var fmtDateTime = function (ts) { return fmtDate(ts) + " " + fmtTime(ts); };
 
+  // B7: pesan error + tombol muat ulang saat API gagal (bukan diam di "Memuat…").
+  var reloadHandlers = {};
+  document.addEventListener("click", function (e) {
+    var b = (e.target && e.target.closest) ? e.target.closest("[data-reload]") : null;
+    if (b && reloadHandlers[b.getAttribute("data-reload")]) reloadHandlers[b.getAttribute("data-reload")]();
+  });
+  function loadErrorHtml(msg, key) {
+    return esc(msg) + ' <button class="btn btn-ghost btn-sm" data-reload="' + key + '" type="button">Muat ulang</button>';
+  }
+
   var ORDER_BADGE = {
     paid: ["ok", "Lunas"],
     paid_unfulfilled: ["bad", "Lunas - tanpa stok"],
@@ -145,27 +155,51 @@
     if (todayEl) {
       todayEl.textContent = "Ringkasan hari ini, " + new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
     }
-    api("/api/admin/stats").then(function (s) {
-      $("#dash-revenue").textContent = rp(s.revenue_today);
-      $("#dash-orders-today").textContent = s.orders_today;
-      $("#dash-pending").textContent = s.pending_orders;
-      $("#dash-netflix-stock").textContent = s.netflix_available;
-      var s2 = $("#dash-netflix-stock2");
-      if (s2) s2.textContent = s.netflix_available + " profile";
-      var bar = $("#dash-netflix-bar");
-      if (bar) bar.style.width = Math.min(100, s.netflix_available * 5) + "%";
-      var warn = $("#dash-stock-warn");
-      if (warn) warn.style.display = s.netflix_available === 0 ? "" : "none";
-      var soldEl = $("#dash-netflix-sold");
-      if (soldEl) soldEl.textContent = s.netflix_sold + " terjual";
-    }).catch(function () {});
-    api("/api/admin/orders?limit=5").then(function (d) {
+    var loadDashStats = function () {
+      api("/api/admin/stats").then(function (s) {
+        var oldErr = $("#dash-stats-error");
+        if (oldErr) oldErr.remove();
+        $("#dash-revenue").textContent = rp(s.revenue_today);
+        $("#dash-orders-today").textContent = s.orders_today;
+        $("#dash-pending").textContent = s.pending_orders;
+        $("#dash-netflix-stock").textContent = s.netflix_available;
+        var s2 = $("#dash-netflix-stock2");
+        if (s2) s2.textContent = s.netflix_available + " profile";
+        var bar = $("#dash-netflix-bar");
+        if (bar) bar.style.width = Math.min(100, s.netflix_available * 5) + "%";
+        var warn = $("#dash-stock-warn");
+        if (warn) warn.style.display = s.netflix_available === 0 ? "" : "none";
+        var soldEl = $("#dash-netflix-sold");
+        if (soldEl) soldEl.textContent = s.netflix_sold + " terjual";
+      }).catch(function () {
+        var grid = $("#dash-revenue") && $("#dash-revenue").closest(".grid-4");
+        if (!grid) return;
+        var oldErr = $("#dash-stats-error");
+        if (oldErr) oldErr.remove();
+        var div = document.createElement("div");
+        div.id = "dash-stats-error";
+        div.className = "note warn";
+        div.style.marginBottom = "12px";
+        div.innerHTML = loadErrorHtml("Gagal memuat statistik. Periksa koneksi lalu muat ulang.", "dash-stats");
+        grid.parentNode.insertBefore(div, grid);
+      });
+    };
+    reloadHandlers["dash-stats"] = loadDashStats;
+    loadDashStats();
+    var loadDashRecent = function () {
       var tb = $("#dash-recent-body");
-      if (!tb) return;
-      tb.innerHTML = d.orders.map(function (o) {
-        return "<tr><td><span class=\"mono\">" + esc(o.reference) + "</span></td><td>" + esc(orderProduct(o)) + "</td><td>" + orderBuyer(o) + "</td><td>" + esc((o.payment_method || "").toUpperCase()) + "</td><td>" + rp(o.total) + "</td><td>" + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</td><td>" + fmtTime(o.created_at) + "</td></tr>";
-      }).join("") || '<tr><td colspan="7" class="muted">Belum ada pesanan.</td></tr>';
-    }).catch(function () {});
+      if (tb) tb.innerHTML = '<tr><td colspan="7" class="muted">Memuat…</td></tr>';
+      api("/api/admin/orders?limit=5").then(function (d) {
+        if (!tb) return;
+        tb.innerHTML = d.orders.map(function (o) {
+          return "<tr><td><span class=\"mono\">" + esc(o.reference) + "</span></td><td>" + esc(orderProduct(o)) + "</td><td>" + orderBuyer(o) + "</td><td>" + esc((o.payment_method || "").toUpperCase()) + "</td><td>" + rp(o.total) + "</td><td>" + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</td><td>" + fmtTime(o.created_at) + "</td></tr>";
+        }).join("") || '<tr><td colspan="7" class="muted">Belum ada pesanan.</td></tr>';
+      }).catch(function () {
+        if (tb) tb.innerHTML = '<tr><td colspan="7" class="muted">' + loadErrorHtml("Gagal memuat pesanan terbaru. Periksa koneksi lalu muat ulang.", "dash-recent") + "</td></tr>";
+      });
+    };
+    reloadHandlers["dash-recent"] = loadDashRecent;
+    loadDashRecent();
   }
 
   // ---- Halaman stok ----
@@ -200,21 +234,28 @@
           ? '<button class="accent" data-del-stock="' + s.id + '" style="background:none;border:0;cursor:pointer;padding:0">Hapus</button>'
           : '<span class="muted">—</span>';
         return "<tr><td><span class=\"mono\">" + esc(s.email) + "</span></td><td>" + esc(s.profile_name) + "</td>"
-          + '<td><span class="mono" data-pin="' + esc(s.pin) + '">••••</span> <button class="accent" data-show-pin style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></td>'
+          + '<td><span class="mono" data-pin-id="' + s.id + '">••••</span> <button class="accent" data-show-pin="' + s.id + '" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></td>'
           + "<td>" + badge + ref + "</td><td>" + action + "</td></tr>";
       }).join("") || '<tr><td colspan="5" class="muted">Belum ada stok. Tambahkan lewat formulir di samping.</td></tr>';
       stockStats();
     };
     var loadStock = function () {
-      return api("/api/admin/stock").then(function (d) { allStock = d.stock || []; renderStock(); });
+      stockBody.innerHTML = '<tr><td colspan="5" class="muted">Memuat…</td></tr>';
+      return api("/api/admin/stock").then(function (d) { allStock = d.stock || []; renderStock(); }).catch(function () {
+        stockBody.innerHTML = '<tr><td colspan="5" class="muted">' + loadErrorHtml("Gagal memuat stok. Periksa koneksi lalu muat ulang.", "stock") + "</td></tr>";
+      });
     };
+    reloadHandlers["stock"] = loadStock;
     stockBody.addEventListener("click", function (e) {
       var showBtn = e.target.closest("[data-show-pin]");
       if (showBtn) {
-        var pinEl = showBtn.parentElement.querySelector("[data-pin]");
-        if (pinEl) {
+        var stockId = showBtn.getAttribute("data-show-pin");
+        var item = null;
+        allStock.forEach(function (s) { if (String(s.id) === stockId) item = s; });
+        var pinEl = showBtn.parentElement.querySelector("[data-pin-id]");
+        if (item && pinEl) {
           var shown = pinEl.textContent !== "••••";
-          pinEl.textContent = shown ? "••••" : pinEl.getAttribute("data-pin");
+          pinEl.textContent = shown ? "••••" : (item.pin || "-");
           showBtn.textContent = shown ? "Lihat" : "Sembunyi";
         }
         return;
@@ -266,6 +307,7 @@
   var ordersBody = $("#orders-table-body");
   if (ordersBody) {
     var allOrders = [];
+    var detailSecrets = {};
     var renderOrders = function () {
       var q = ($("#orders-search") ? $("#orders-search").value : "").toLowerCase();
       var f = $("#orders-filter") ? $("#orders-filter").value : "all";
@@ -282,15 +324,34 @@
       var card = $("#order-detail");
       if (!card) return;
       card.innerHTML = '<p class="muted">Memuat…</p>';
+      reloadHandlers["order-detail"] = function () { showDetail(ref); };
       api("/api/admin/orders/" + ref).then(function (o) {
         var d = (o.deliveries && o.deliveries[0] && o.deliveries[0].payload) || {};
         var extra = "";
         if (o.product_id === "netflix" && d.email) {
+          // B11: PIN & password hanya di memori JS (detailSecrets), tidak di atribut DOM.
+          detailSecrets = { pin: d.pin || "", password: d.password || "" };
           extra = '<div class="divider"></div><div class="kv"><span>Akun Netflix</span><span class="mono" style="font-size:.8rem">' + esc(d.email) + "</span></div>"
-            + '<div class="kv"><span>Profile</span><span>' + esc(d.profile || d.profile_name || "-") + " · PIN " + esc(d.pin || "-") + "</span></div>";
+            + '<div class="kv"><span>Profile</span><span>' + esc(d.profile || d.profile_name || "-") + "</span></div>"
+            + '<div class="kv"><span>PIN</span><span><span class="mono" data-secret="pin">••••</span> <button class="accent" data-show-secret="pin" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></span></div>'
+            + '<div class="kv"><span>Password</span><span><span class="mono" data-secret="password">••••</span> <button class="accent" data-show-secret="password" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></span></div>'
+            + (d.message ? '<div class="divider"></div><p style="font-size:.88rem;white-space:pre-wrap">' + esc(d.message) + "</p>" : "");
         } else if (o.product_id === "muse-reff") {
-          extra = '<div class="divider"></div><div class="kv"><span>Link/kode referral</span><span class="mono" style="font-size:.8rem">' + esc(o.buyer_note || "-") + "</span></div>"
-            + '<div class="kv"><span>Status reff</span><span>' + (o.status === "paid" ? "Perlu diproses manual" : "-") + "</span></div>";
+          // B9: kode referral dari buyer_note (fallback payload.referral); status otomatis Sondev.
+          var referral = o.buyer_note || d.referral || "-";
+          var supStatus = d.supplier_status || "";
+          var sondev = Array.isArray(d.sondev_orders) ? d.sondev_orders : [];
+          var sondevText = sondev.map(function (x) {
+            if (x == null) return "";
+            if (typeof x === "object") return x.order_id || x.id || x.reference || JSON.stringify(x);
+            return String(x);
+          }).filter(Boolean).join(", ");
+          var reffStatus = o.status === "paid"
+            ? "Diproses otomatis via Sondev" + (supStatus ? " · " + esc(supStatus) : "")
+            : (ORDER_BADGE[o.status] ? ORDER_BADGE[o.status][1] : o.status);
+          extra = '<div class="divider"></div><div class="kv"><span>Link/kode referral</span><span class="mono" style="font-size:.8rem">' + esc(referral) + "</span></div>"
+            + '<div class="kv"><span>Status reff</span><span>' + reffStatus + "</span></div>"
+            + (sondevText ? '<div class="kv"><span>Order Sondev</span><span class="mono" style="font-size:.8rem">' + esc(sondevText) + "</span></div>" : "");
         }
         card.innerHTML = '<div class="row between"><h3>Detail pesanan</h3>' + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</div>"
           + '<p class="mono muted" style="font-size:.84rem;margin-top:4px">' + esc(o.reference) + "</p><div class=\"divider\"></div>"
@@ -303,9 +364,20 @@
           + (o.paid_at ? '<div class="kv"><span>Dibayar</span><span>' + fmtDateTime(o.paid_at) + "</span></div>" : "")
           + extra;
       }).catch(function (err) {
-        card.innerHTML = '<p class="muted">Gagal memuat detail: ' + esc(err.message) + "</p>";
+        card.innerHTML = '<p class="muted">Gagal memuat detail: ' + esc(err.message) + " " + loadErrorHtml("", "order-detail").replace(/^ /, "") + "</p>";
       });
     };
+    var detailCard = $("#order-detail");
+    if (detailCard) detailCard.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-show-secret]");
+      if (!btn) return;
+      var key = btn.getAttribute("data-show-secret");
+      var valEl = detailCard.querySelector('[data-secret="' + key + '"]');
+      if (!valEl) return;
+      var shown = valEl.textContent !== "••••";
+      valEl.textContent = shown ? "••••" : (detailSecrets[key] || "-");
+      btn.textContent = shown ? "Lihat" : "Sembunyi";
+    });
     ordersBody.addEventListener("click", function (e) {
       var tr = e.target.closest("tr[data-ref]");
       if (tr) showDetail(tr.getAttribute("data-ref"));
@@ -314,10 +386,17 @@
     if (searchEl) searchEl.addEventListener("input", renderOrders);
     var filterEl = $("#orders-filter");
     if (filterEl) filterEl.addEventListener("change", renderOrders);
-    api("/api/admin/orders?limit=50").then(function (d) {
-      allOrders = d.orders || [];
-      renderOrders();
-      if (allOrders.length) showDetail(allOrders[0].reference);
-    }).catch(function () {});
+    var loadOrders = function () {
+      ordersBody.innerHTML = '<tr><td colspan="7" class="muted">Memuat…</td></tr>';
+      api("/api/admin/orders?limit=50").then(function (d) {
+        allOrders = d.orders || [];
+        renderOrders();
+        if (allOrders.length) showDetail(allOrders[0].reference);
+      }).catch(function () {
+        ordersBody.innerHTML = '<tr><td colspan="7" class="muted">' + loadErrorHtml("Gagal memuat pesanan. Periksa koneksi lalu muat ulang.", "orders") + "</td></tr>";
+      });
+    };
+    reloadHandlers["orders"] = loadOrders;
+    loadOrders();
   }
 })();
