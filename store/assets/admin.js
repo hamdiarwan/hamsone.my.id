@@ -163,7 +163,7 @@
       var tb = $("#dash-recent-body");
       if (!tb) return;
       tb.innerHTML = d.orders.map(function (o) {
-        return "<tr><td><span class=\"mono\">" + esc(o.reference) + "</span></td><td>" + esc(orderProduct(o)) + "</td><td>" + orderBuyer(o) + "</td><td>" + esc((o.payment_method || "").toUpperCase()) + "</td><td>" + rp(o.total) + "</td><td>" + orderBadge(o.status) + "</td><td>" + fmtTime(o.created_at) + "</td></tr>";
+        return "<tr><td><span class=\"mono\">" + esc(o.reference) + "</span></td><td>" + esc(orderProduct(o)) + "</td><td>" + orderBuyer(o) + "</td><td>" + esc((o.payment_method || "").toUpperCase()) + "</td><td>" + rp(o.total) + "</td><td>" + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</td><td>" + fmtTime(o.created_at) + "</td></tr>";
       }).join("") || '<tr><td colspan="7" class="muted">Belum ada pesanan.</td></tr>';
     }).catch(function () {});
   }
@@ -275,7 +275,7 @@
         return true;
       });
       ordersBody.innerHTML = rows.map(function (o) {
-        return '<tr data-ref="' + esc(o.reference) + '" style="cursor:pointer"><td><span class="mono">' + esc(o.reference) + "</span></td><td>" + esc(orderProduct(o)) + "</td><td>" + orderBuyer(o) + "</td><td>" + esc((o.payment_method || "").toUpperCase()) + "</td><td>" + rp(o.total) + "</td><td>" + orderBadge(o.status) + "</td><td>" + fmtDateTime(o.created_at) + "</td></tr>";
+        return '<tr data-ref="' + esc(o.reference) + '" style="cursor:pointer"><td><span class="mono">' + esc(o.reference) + "</span></td><td>" + esc(orderProduct(o)) + "</td><td>" + orderBuyer(o) + "</td><td>" + esc((o.payment_method || "").toUpperCase()) + "</td><td>" + rp(o.total) + "</td><td>" + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</td><td>" + fmtDateTime(o.created_at) + "</td></tr>";
       }).join("") || '<tr><td colspan="7" class="muted">Belum ada pesanan.</td></tr>';
     };
     var showDetail = function (ref) {
@@ -292,7 +292,7 @@
           extra = '<div class="divider"></div><div class="kv"><span>Link/kode referral</span><span class="mono" style="font-size:.8rem">' + esc(o.buyer_note || "-") + "</span></div>"
             + '<div class="kv"><span>Status reff</span><span>' + (o.status === "paid" ? "Perlu diproses manual" : "-") + "</span></div>";
         }
-        card.innerHTML = '<div class="row between"><h3>Detail pesanan</h3>' + orderBadge(o.status) + "</div>"
+        card.innerHTML = '<div class="row between"><h3>Detail pesanan</h3>' + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</div>"
           + '<p class="mono muted" style="font-size:.84rem;margin-top:4px">' + esc(o.reference) + "</p><div class=\"divider\"></div>"
           + '<div class="kv"><span>Produk</span><span>' + esc(orderProduct(o)) + "</span></div>"
           + '<div class="kv"><span>Pembeli</span><span>' + esc(o.buyer_name) + "</span></div>"
