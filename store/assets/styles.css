@@ -284,3 +284,16 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.9rem;min-width:640px}
   .card.pad-lg,.product{padding:24px}
   .hero{padding-top:48px}
 }
+
+/* checkout live (terhubung ke API) */
+.qr-live{width:240px;height:240px;background:#fff;border-radius:18px;padding:14px;margin:0 auto;display:grid;place-items:center}
+.qr-live img{width:100%;height:100%;object-fit:contain}
+.invoice-big{margin:22px auto 0;max-width:440px;padding:20px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line-2)}
+.invoice-big small{display:block;font-size:.78rem;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+.invoice-big strong{display:block;font-family:var(--mono);font-size:1.4rem;letter-spacing:.02em;margin:8px 0 14px;word-break:break-all}
+.delivery-msg{white-space:pre-wrap;word-break:break-word;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:24px;font-size:.92rem;line-height:1.7}
+.err{display:none;padding:14px 16px;border-radius:var(--r);background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.3);color:#fca5a5;font-size:.92rem}
+.err.on{display:block}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line-2);border-top-color:var(--accent);margin:0 auto 16px;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn.is-disabled{opacity:.45;pointer-events:none}

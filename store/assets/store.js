@@ -1,0 +1,518 @@
+/* HamsOne Store — koneksi ke backend API (https://api.hamsone.my.id).
+   Harga & stok resmi diambil dari API; konstanta di bawah hanya fallback
+   kalau API tidak bisa dijangkau. */
+(function () {
+  'use strict';
+
+  var API = 'https://api.hamsone.my.id';
+  var WA_ADMIN = 'https://wa.me/6281289002318';
+
+  var PRODUCTS = {
+    netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 5 },
+    'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 2000, max: 500 }
+  };
+  var STATUS = {
+    pending: ['Menunggu pembayaran', 'warn'],
+    paid: ['Selesai', 'ok'],
+    paid_unfulfilled: ['Lunas — hubungi admin', 'warn'],
+    expired: ['Kedaluwarsa', 'bad'],
+    cancelled: ['Dibatalkan', 'bad'],
+    failed: ['Gagal', 'bad']
+  };
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function rp(n) { return 'Rp' + Number(n || 0).toLocaleString('id-ID'); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  var params = new URLSearchParams(location.search);
+
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).format(new Date(ts * 1000)) + ' WIB';
+    } catch (e) {
+      return new Date(ts * 1000).toLocaleString('id-ID');
+    }
+  }
+
+  function api(path, opts) {
+    return fetch(API + path, opts).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          var msg = (data && data.detail) || ('HTTP ' + res.status);
+          if (msg && typeof msg === 'object') msg = msg.error || 'stok_tidak_cukup';
+          throw new Error(msg);
+        }
+        return data;
+      });
+    }).catch(function (err) {
+      if (err instanceof TypeError) throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet kamu lalu coba lagi.');
+      throw err;
+    });
+  }
+
+  function showErr(box, msg) {
+    if (!box) return;
+    box.textContent = msg;
+    box.classList.add('on');
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function loadingHtml(text) {
+    return '<div class="card pad-lg center"><div class="spin"></div><p class="muted">' + esc(text || 'Memuat…') + '</p></div>';
+  }
+
+  function statusBadge(status) {
+    var s = STATUS[status] || [status, ''];
+    return '<span class="badge ' + s[1] + '">' + esc(s[0]) + '</span>';
+  }
+
+  function productName(id) {
+    return (PRODUCTS[id] && PRODUCTS[id].name) || id;
+  }
+
+  /* Salin (untuk konten yang dirender dinamis; yang statis sudah diurus app.js) */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-copy]') : null;
+    if (!b) return;
+    var text = b.getAttribute('data-copy') || '';
+    function done() {
+      var o = b.textContent; b.textContent = 'Tersalin';
+      setTimeout(function () { b.textContent = o; }, 1200);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, done);
+    } else { done(); }
+  });
+
+  /* ---- Stok live di badge produk (index, netflix, muse-ai) ---- */
+  function initStock() {
+    var badges = $$('[data-stock-for]');
+    if (!badges.length && !$$('[data-buy-for]').length) return;
+    api('/api/products').then(function (data) {
+      var byId = {};
+      (data.products || []).forEach(function (p) { byId[p.id] = p; });
+      badges.forEach(function (el) {
+        var p = byId[el.getAttribute('data-stock-for')];
+        if (!p) return;
+        if (p.id === 'netflix') {
+          if (p.available_real > 0) {
+            el.className = 'badge ok';
+            el.textContent = 'Stok ' + p.available_real + ' profile';
+          } else {
+            el.className = 'badge bad';
+            el.textContent = 'Stok habis';
+          }
+        } else {
+          el.className = 'badge ok';
+          el.textContent = 'Tersedia';
+        }
+      });
+      $$('[data-buy-for]').forEach(function (btn) {
+        var p = byId[btn.getAttribute('data-buy-for')];
+        if (!p) return;
+        if (p.id === 'netflix' && p.available_real <= 0) {
+          btn.classList.add('is-disabled');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.textContent = 'Stok habis';
+          var note = $('#stock-note');
+          if (note) note.hidden = false;
+        }
+      });
+    }).catch(function () { /* API tidak terjangkau: biarkan label desain apa adanya */ });
+  }
+
+  /* ---- Halaman produk (netflix.html, muse-ai.html) ---- */
+  function initProductPage(productId) {
+    var qtyInput = $('.qty input');
+    var link = $('#buy-link');
+    if (!qtyInput || !link) return;
+    var noteInput = $('#reff-link');
+    function sync() {
+      var q = Math.max(1, Math.min(PRODUCTS[productId].max, parseInt(qtyInput.value, 10) || 1));
+      var href = 'checkout.html?product=' + productId + '&qty=' + q;
+      if (noteInput && noteInput.value.trim()) href += '&note=' + encodeURIComponent(noteInput.value.trim());
+      link.setAttribute('href', href);
+    }
+    qtyInput.addEventListener('input', sync);
+    $$('.qty button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(sync, 0); }); });
+    if (noteInput) noteInput.addEventListener('input', sync);
+    sync();
+  }
+
+  /* ---- Checkout ---- */
+  function initCheckout() {
+    var form = $('#checkout-form');
+    if (!form) return;
+    var productId = params.get('product') || 'netflix';
+    var qty = Math.max(1, parseInt(params.get('qty') || '1', 10) || 1);
+    var base = PRODUCTS[productId];
+    var summaryBox = $('#order-summary');
+    var errBox = $('#checkout-error');
+    var submitBtn = $('#checkout-submit');
+    var reffField = $('#field-reff');
+    var reffInput = $('#f-reff');
+    var product = base;
+    if (!base) { showErr(errBox, 'Produk tidak dikenal. Kembali ke beranda dan pilih produk lagi.'); return; }
+    qty = Math.min(qty, base.max);
+    if (productId === 'muse-reff') {
+      reffField.hidden = false;
+      reffInput.required = true;
+      var note0 = params.get('note') || '';
+      if (note0) reffInput.value = note0;
+    }
+    function renderSummary() {
+      var total = product.price * qty;
+      var ico = productId === 'netflix'
+        ? '<div class="ico" style="margin:0;background:rgba(229,9,20,.15);color:var(--netflix);font-weight:800">N</div>'
+        : '<div class="ico" style="margin:0;background:rgba(139,92,246,.15);color:var(--muse);font-weight:800">M</div>';
+      summaryBox.innerHTML =
+        '<div class="row" style="gap:14px">' + ico + '<div><b>' + esc(product.name) + '</b>' +
+        '<div class="dim" style="font-size:.84rem">' + qty + ' ' + product.unit +
+        (productId === 'netflix' ? ' · Garansi 25–30 hari' : '') + '</div></div></div>' +
+        '<div class="divider"></div>' +
+        '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
+        '<div class="kv"><span>Biaya layanan</span><span>Rp0</span></div>' +
+        '<div class="kv total"><span>Total bayar</span><span>' + rp(total) + '</span></div>';
+      submitBtn.textContent = 'Bayar ' + rp(total) + ' →';
+    }
+    /* Harga resmi dari API; kalau API tidak terjangkau, pakai harga lokal. */
+    api('/api/products').then(function (data) {
+      var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
+      if (found) product = { name: found.name, unit: base.unit, price: found.price, max: found.max_qty };
+      renderSummary();
+    }).catch(function () { renderSummary(); });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      errBox.classList.remove('on');
+      var name = $('#f-name').value.trim();
+      var email = $('#f-email').value.trim();
+      var phone = $('#f-phone').value.trim();
+      var note = productId === 'muse-reff' ? reffInput.value.trim() : '';
+      if (!name) return showErr(errBox, 'Nama wajib diisi.');
+      if (email.indexOf('@') < 0 || email.indexOf('.') < 0) return showErr(errBox, 'Email tidak valid. Cek lagi ya.');
+      if (productId === 'muse-reff' && !note) return showErr(errBox, 'Link / kode referral wajib diisi.');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Memproses…';
+      api('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product_id: productId, qty: qty, buyer_name: name,
+          buyer_email: email, buyer_phone: phone || null,
+          buyer_note: note || null, payment_method: 'qris'
+        })
+      }).then(function (data) {
+        location.href = 'pembayaran.html?ref=' + encodeURIComponent(data.order.reference);
+      }).catch(function (err) {
+        submitBtn.disabled = false;
+        renderSummary();
+        if (err.message === 'stok_tidak_cukup') {
+          showErr(errBox, 'Stok produk ini sedang habis. Coba lagi nanti atau hubungi admin.');
+        } else {
+          showErr(errBox, err.message);
+        }
+      });
+    });
+  }
+
+  /* ---- Pembayaran ---- */
+  function initPayment() {
+    var box = $('#pay-box');
+    if (!box) return;
+    var ref = params.get('ref') || '';
+    if (!ref) {
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Nomor invoice tidak ada</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Link pembayaran ini tidak lengkap. Buat pesanan baru dari halaman produk.</p><a class="btn btn-primary btn-sm" href="index.html#produk">Lihat produk</a></div>';
+      return;
+    }
+    var pollTimer = null, tickTimer = null, pollCount = 0, deadline = 0;
+    box.innerHTML = loadingHtml('Memuat pembayaran…');
+
+    function qrHtml(payment) {
+      if (payment.qr_code) return '<div class="qr-live"><img src="' + esc(payment.qr_code) + '" alt="Kode QRIS"></div>';
+      if (payment.qr_url) return '<div class="qr-live"><img src="' + esc(payment.qr_url) + '" alt="Kode QRIS"></div>';
+      if (payment.qr_content) {
+        return '<div class="copy"><div><small>Kode QRIS (EMV)</small><code>' + esc(payment.qr_content) + '</code></div>' +
+          '<button class="btn btn-ghost btn-sm" data-copy="' + esc(payment.qr_content) + '">Salin</button></div>' +
+          '<p class="muted" style="margin-top:12px;font-size:.9rem">Tempel kode ini di aplikasi pembayaran yang mendukung QRIS.</p>';
+      }
+      return '<p class="muted">Kode QR belum tersedia. Muat ulang halaman ini.</p>';
+    }
+
+    function render(order) {
+      var pay = (order.payments || [])[0] || {};
+      var p = PRODUCTS[order.product_id] || { name: order.product_id, unit: '', price: order.unit_price };
+      var total = order.total;
+      deadline = (order.created_at || 0) + 600; /* masa bayar 10 menit sejak pesanan dibuat */
+      box.innerHTML =
+        '<div class="co"><div class="card pad-lg">' +
+        '<div class="row between wrapf" style="margin-bottom:22px"><div><span class="badge warn">Menunggu pembayaran</span>' +
+        '<h3 style="margin-top:12px">Selesaikan pembayaran</h3>' +
+        '<p class="muted mono" style="font-size:.86rem">' + esc(order.reference) + '</p></div>' +
+        '<div style="text-align:right"><div class="dim" style="font-size:.8rem">Bayar sebelum</div>' +
+        '<div class="timer" id="pay-timer">10:00</div></div></div>' +
+        '<div class="center">' + qrHtml(pay) +
+        '<p class="muted" style="margin:18px auto 0;max-width:360px;font-size:.92rem">Scan pakai aplikasi e-wallet atau m-banking apa saja. Halaman ini otomatis berubah setelah pembayaran masuk.</p></div>' +
+        '<div class="divider"></div>' +
+        '<div class="row between wrapf"><a class="btn btn-ghost" href="checkout.html?product=' + esc(order.product_id) + '&qty=' + order.qty + '">Ganti pesanan</a>' +
+        '<button class="btn btn-primary" id="pay-check">Saya sudah bayar</button></div>' +
+        '</div>' +
+        '<aside class="card pad-lg buy" style="margin-top:24px"><h3>Ringkasan</h3><div class="divider"></div>' +
+        '<div class="row" style="gap:14px">' + (order.product_id === 'netflix'
+          ? '<div class="ico" style="margin:0;background:rgba(229,9,20,.15);color:var(--netflix);font-weight:800">N</div>'
+          : '<div class="ico" style="margin:0;background:rgba(139,92,246,.15);color:var(--muse);font-weight:800">M</div>') +
+        '<div><b>' + esc(p.name) + '</b><div class="dim" style="font-size:.84rem">' + order.qty + ' ' + p.unit + '</div></div></div>' +
+        '<div class="divider"></div>' +
+        '<div class="kv"><span>Harga</span><span>' + order.qty + ' × ' + rp(order.unit_price) + '</span></div>' +
+        '<div class="kv"><span>Biaya layanan</span><span>Rp0</span></div>' +
+        '<div class="kv total"><span>Total bayar</span><span>' + rp(total) + '</span></div>' +
+        '<div class="note" style="margin-top:18px"><span>Simpan nomor invoice buat cek pesanan kapan saja.</span></div></aside></div>';
+      $('#pay-check').addEventListener('click', function () { checkOnce(); });
+      startTimers();
+    }
+
+    function renderExpired(order) {
+      stopTimers();
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">✕</div><h3>Waktu pembayaran habis</h3>' +
+        '<p class="muted" style="margin:8px auto 18px;max-width:380px">Pesanan <span class="mono">' + esc(order.reference) + '</span> dibatalkan otomatis. Silakan buat pesanan baru.</p>' +
+        '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix.html' : 'muse-ai.html') + '">Pesan lagi</a></div>';
+    }
+
+    function startTimers() {
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = setInterval(function () {
+        var left = deadline - Math.floor(Date.now() / 1000);
+        var el = $('#pay-timer');
+        if (!el) { clearInterval(tickTimer); return; }
+        if (left <= 0) {
+          el.textContent = '00:00';
+          clearInterval(tickTimer); tickTimer = null;
+          checkOnce(true); /* polling 10 detik akan mengambil status expired dari gateway */
+          return;
+        }
+        var m = Math.floor(left / 60), s = left % 60;
+        el.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+      }, 1000);
+      if (!pollTimer) pollTimer = setInterval(poll, 10000);
+    }
+    function stopTimers() {
+      if (pollTimer) clearInterval(pollTimer);
+      if (tickTimer) clearInterval(tickTimer);
+      pollTimer = null; tickTimer = null;
+    }
+    function checkOnce(fromTimer) {
+      return api('/api/orders/' + encodeURIComponent(ref) + '/refresh').then(function (order) {
+        if (order.status === 'paid' || order.status === 'paid_unfulfilled') {
+          stopTimers();
+          location.href = 'sukses.html?ref=' + encodeURIComponent(ref);
+        } else if (order.status === 'expired' || order.status === 'cancelled') {
+          renderExpired(order);
+        }
+        /* Masih pending setelah deadline: biarkan polling mengambil
+           status expired dari gateway di siklus berikutnya. */
+      }).catch(function () { if (fromTimer) poll(); });
+    }
+    function poll() {
+      pollCount++;
+      if (pollCount > 90) { stopTimers(); return; } /* ~15 menit */
+      checkOnce(false);
+    }
+
+    api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
+      if (order.status === 'paid' || order.status === 'paid_unfulfilled') {
+        location.href = 'sukses.html?ref=' + encodeURIComponent(ref);
+        return;
+      }
+      if (order.status === 'expired' || order.status === 'cancelled') {
+        renderExpired(order);
+        return;
+      }
+      render(order);
+    }).catch(function (err) {
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Pesanan tidak ditemukan</h3>' +
+        '<p class="muted" style="margin:8px auto 18px;max-width:380px">' + esc(err.message) + '</p>' +
+        '<a class="btn btn-primary btn-sm" href="index.html#produk">Lihat produk</a></div>';
+    });
+  }
+
+  /* ---- Sukses ---- */
+  function initSuccess() {
+    var box = $('#success-box');
+    if (!box) return;
+    var ref = params.get('ref') || '';
+    if (!ref) {
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Nomor invoice tidak ada</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Buka halaman ini dari link setelah pembayaran, atau lacak pesananmu lewat Cek pesanan.</p><a class="btn btn-primary btn-sm" href="cek-pesanan.html">Cek pesanan</a></div>';
+      return;
+    }
+    box.innerHTML = loadingHtml('Memuat pesanan…');
+    api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
+      if (order.status === 'paid') return renderPaid(order);
+      if (order.status === 'pending') {
+        box.innerHTML = '<div class="card pad-lg center"><div class="state-ico warn">◷</div><h3>Pembayaran belum terkonfirmasi</h3>' +
+          '<p class="muted" style="margin:8px auto 18px;max-width:420px">Pesanan <span class="mono">' + esc(order.reference) + '</span> masih menunggu pembayaran. Kalau kamu sudah bayar, tunggu sebentar lalu cek lagi.</p>' +
+          '<div class="row wrapf" style="justify-content:center"><a class="btn btn-primary btn-sm" href="pembayaran.html?ref=' + esc(order.reference) + '">Lanjut bayar</a>' +
+          '<button class="btn btn-ghost btn-sm" id="success-recheck">Cek lagi</button></div></div>';
+        $('#success-recheck').addEventListener('click', function () { location.reload(); });
+        return;
+      }
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">✕</div><h3>Pesanan ' + esc((STATUS[order.status] || [''])[0] || order.status) + '</h3>' +
+        '<p class="muted" style="margin:8px auto 18px;max-width:420px">Pesanan <span class="mono">' + esc(order.reference) + '</span> tidak bisa ditampilkan. Kalau saldo terpotong, hubungi admin dengan nomor invoice ini.</p>' +
+        '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">WhatsApp admin</a></div>';
+    }).catch(function () {
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Pesanan tidak ditemukan</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Periksa lagi nomor invoice kamu, atau hubungi admin.</p><a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">WhatsApp admin</a></div>';
+    });
+
+    function renderPaid(order) {
+      var deliveries = (order.deliveries || []).map(function (d) {
+        var p = d.payload || {};
+        if (p.message) return '<div class="delivery-msg">' + esc(p.message) + '</div>';
+        if (p.product === 'muse-reff') {
+          return '<div class="card pad-lg" style="text-align:left"><h3>Reff Muse AI × ' + esc(p.qty || order.qty) + '</h3>' +
+            '<div class="divider"></div>' +
+            '<div class="kv"><span>Link / kode referral</span><span class="mono" style="word-break:break-all">' + esc(p.referral || '-') + '</span></div>' +
+            '<p class="muted" style="margin-top:10px">' + esc(p.note || 'Reff diproses setelah pembayaran lunas.') + '</p></div>';
+        }
+        return '';
+      }).join('');
+      box.innerHTML =
+        '<div class="center"><div class="state-ico ok">✓</div><h2>Pembayaran berhasil</h2>' +
+        '<p class="muted" style="margin-top:10px">Pesanan <b>' + esc(productName(order.product_id)) + ' × ' + order.qty + '</b> sudah dikirim. Salinannya juga kami kirim ke email kamu.</p></div>' +
+        '<div class="invoice-big"><small>Nomor Invoice</small><strong>' + esc(order.reference) + '</strong>' +
+        '<button class="btn btn-ghost btn-sm" data-copy="' + esc(order.reference) + '">Salin nomor invoice</button></div>' +
+        '<div class="note" style="margin-top:16px"><span>Simpan nomor ini baik-baik, dibutuhkan untuk cek pesanan &amp; klaim garansi.</span></div>' +
+        '<div class="stack" style="margin-top:24px">' + deliveries + '</div>' +
+        '<div class="row wrapf" style="justify-content:center;margin-top:24px"><a class="btn btn-ghost" href="cek-pesanan.html?ref=' + esc(order.reference) + '">Lihat status pesanan</a>' +
+        '<a class="btn btn-ghost" href="index.html">Kembali ke beranda</a></div>';
+    }
+  }
+
+  /* ---- Cek pesanan ---- */
+  function initTrack() {
+    var formInv = $('#track-invoice-form');
+    var formEmail = $('#track-email-form');
+    var result = $('#track-result');
+    if (!formInv && !formEmail) return;
+
+    function timelineHtml(order) {
+      var items = [];
+      items.push('<li class="done">Pesanan dibuat<small>' + fmtDate(order.created_at) + '</small></li>');
+      var pay = (order.payments || [])[0];
+      if (pay && pay.status === 'paid') {
+        items.push('<li class="done">Pembayaran diterima<small>' + fmtDate(order.paid_at) + ' · QRIS</small></li>');
+      } else if (order.status === 'pending') {
+        items.push('<li>Pembayaran diterima<small>Menunggu</small></li>');
+      }
+      if (order.status === 'paid' && (order.deliveries || []).length) {
+        items.push('<li class="done">Pesanan dikirim<small>' + fmtDate(order.paid_at) + '</small></li>');
+      } else if (order.status === 'paid') {
+        items.push('<li>Pesanan dikirim<small>Diproses</small></li>');
+      } else if (order.status === 'expired' || order.status === 'cancelled') {
+        items.push('<li class="done">' + (order.status === 'expired' ? 'Kedaluwarsa' : 'Dibatalkan') + '<small>' + fmtDate((order.created_at || 0) + 600) + '</small></li>');
+      }
+      return '<ul class="timeline">' + items.join('') + '</ul>';
+    }
+
+    function orderDetailHtml(order) {
+      var action = '';
+      if (order.status === 'pending') {
+        action = '<a class="btn btn-primary btn-sm" href="pembayaran.html?ref=' + esc(order.reference) + '">Bayar sekarang</a>';
+      } else if (order.status === 'paid') {
+        action = '<a class="btn btn-primary btn-sm" href="sukses.html?ref=' + esc(order.reference) + '">Lihat detail akun</a>';
+      } else if (order.status === 'expired' || order.status === 'cancelled') {
+        action = '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix.html' : 'muse-ai.html') + '">Pesan lagi</a>';
+      } else {
+        action = '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">Hubungi admin</a>';
+      }
+      return '<div class="card pad-lg"><div class="row between wrapf"><div><span class="mono muted" style="font-size:.86rem">' + esc(order.reference) + '</span>' +
+        '<h3 style="margin-top:6px">' + esc(productName(order.product_id)) + ' × ' + order.qty + '</h3></div>' + statusBadge(order.status) + '</div><div class="divider"></div>' +
+        '<div class="grid-2"><div><h3>' +
+        (order.status === 'paid' ? 'Pesanan terkirim' : order.status === 'pending' ? 'Belum dibayar' : (STATUS[order.status] || [''])[0]) + '</h3>' +
+        '<p class="muted" style="margin-top:8px;font-size:.93rem">Total ' + rp(order.total) + ' · Dibuat ' + fmtDate(order.created_at) + '.</p>' +
+        '<div class="row wrapf" style="margin-top:18px">' + action + '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">Klaim garansi</a></div></div>' +
+        timelineHtml(order) + '</div></div>';
+    }
+
+    function orderSummaryHtml(order) {
+      return '<div class="card pad-lg" style="margin-bottom:16px"><div class="row between wrapf"><div><span class="mono muted" style="font-size:.86rem">' + esc(order.reference) + '</span>' +
+        '<h3 style="margin-top:6px">' + esc(productName(order.product_id)) + ' × ' + order.qty + '</h3>' +
+        '<p class="muted" style="margin-top:6px;font-size:.9rem">' + rp(order.total) + ' · ' + fmtDate(order.created_at) +
+        (order.delivered ? ' · Terkirim' : '') + '</p></div>' +
+        '<div class="row wrapf">' + statusBadge(order.status) +
+        '<a class="btn btn-ghost btn-sm" href="cek-pesanan.html?ref=' + esc(order.reference) + '">Lihat detail</a></div></div></div>';
+    }
+
+    function notFoundHtml(text) {
+      return '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Tidak ditemukan</h3>' +
+        '<p class="muted" style="margin:8px auto 18px;max-width:380px">' + esc(text) + '</p>' +
+        '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">WhatsApp admin</a></div>';
+    }
+
+    function searchByRef(ref) {
+      result.innerHTML = loadingHtml('Mencari pesanan…');
+      api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
+        result.innerHTML = orderDetailHtml(order);
+      }).catch(function () {
+        result.innerHTML = notFoundHtml('Invoice tidak ditemukan. Periksa lagi nomor invoice kamu, atau hubungi admin.');
+      });
+    }
+
+    function searchByEmail(email) {
+      result.innerHTML = loadingHtml('Mencari pesanan…');
+      api('/api/orders?email=' + encodeURIComponent(email)).then(function (data) {
+        var orders = data.orders || [];
+        if (!orders.length) {
+          result.innerHTML = notFoundHtml('Tidak ada pesanan untuk email ini. Coba pakai email lain yang dipakai saat belanja.');
+          return;
+        }
+        result.innerHTML = '<p class="muted" style="margin-bottom:16px">' + orders.length + ' pesanan ditemukan untuk ' + esc(email) + '. Detail lengkap (termasuk akun) hanya bisa dibuka lewat nomor invoice.</p>' +
+          orders.map(orderSummaryHtml).join('');
+      }).catch(function (err) {
+        result.innerHTML = notFoundHtml(err.message);
+      });
+    }
+
+    if (formInv) formInv.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var ref = $('#track-invoice').value.trim();
+      if (ref) searchByRef(ref);
+    });
+    if (formEmail) formEmail.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = $('#track-email').value.trim();
+      if (email.indexOf('@') < 0 || email.indexOf('.') < 0) {
+        result.innerHTML = notFoundHtml('Masukkan email yang valid.');
+        return;
+      }
+      searchByEmail(email);
+    });
+
+    var ref0 = params.get('ref'), email0 = params.get('email');
+    if (ref0) {
+      $('#track-invoice').value = ref0;
+      searchByRef(ref0);
+    } else if (email0) {
+      var tabBtn = $('[data-tab="email"]');
+      if (tabBtn) tabBtn.click();
+      $('#track-email').value = email0;
+      searchByEmail(email0);
+    }
+  }
+
+  /* ---- Init ---- */
+  initStock();
+  var page = document.body.getAttribute('data-page');
+  if (page === 'product-netflix') initProductPage('netflix');
+  if (page === 'product-reff') initProductPage('muse-reff');
+  if (page === 'checkout') initCheckout();
+  if (page === 'payment') initPayment();
+  if (page === 'success') initSuccess();
+  if (page === 'track') initTrack();
+})();
