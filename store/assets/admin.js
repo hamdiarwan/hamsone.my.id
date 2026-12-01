@@ -5,7 +5,7 @@
 (function () {
   var API = "https://api.hamsone.my.id";
   var LS_KEY = "hs_admin_token";
-  var isLoginPage = /login\.html$/.test(location.pathname);
+  var isLoginPage = /login$/.test(location.pathname);
 
   function getToken() {
     return localStorage.getItem(LS_KEY) || sessionStorage.getItem(LS_KEY);
@@ -24,7 +24,7 @@
     sessionStorage.removeItem(LS_KEY);
   }
   function goLogin() {
-    if (!isLoginPage) location.href = "login.html";
+    if (!isLoginPage) location.href = "login";
   }
 
   function api(path, opts) {
@@ -93,7 +93,7 @@
 
   // Keluar: bersihkan token (semua halaman admin).
   $$("[data-logout]").forEach(function (a) {
-    a.addEventListener("click", function (e) { e.preventDefault(); clearToken(); location.href = "login.html"; });
+    a.addEventListener("click", function (e) { e.preventDefault(); clearToken(); location.href = "login"; });
   });
 
   // Badge jumlah pesanan pending di sidebar.
@@ -109,7 +109,7 @@
   // ---- Halaman login ----
   var loginForm = $("#admin-login-form");
   if (loginForm) {
-    if (getToken()) { location.href = "index.html"; return; }
+    if (getToken()) { location.href = "./"; return; }
     var errBox = $("#login-error");
     loginForm.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -129,7 +129,7 @@
         });
       }).then(function (data) {
         saveToken(data.token, !!remember);
-        location.href = "index.html";
+        location.href = "./";
       }).catch(function (err) {
         if (errBox) {
           errBox.style.display = "";
