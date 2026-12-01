@@ -24,8 +24,9 @@
 <div class="center"><span class="eyebrow">Cek pesanan</span><h2 style="margin-top:10px">Lacak pesanan kamu</h2><p class="muted" style="margin-top:10px">Masukkan nomor invoice, atau email yang dipakai saat belanja. Tanpa login.</p></div>
 <div class="center" style="margin:28px 0 22px"><div class="tabs"><button class="on" data-tab="inv">Nomor invoice</button><button data-tab="email">Email</button></div></div>
 <div data-pane="inv" class="on">
-<form class="row" id="track-invoice-form" method="post"><input class="input mono" id="track-invoice" placeholder="HS-20261130-XXXXXXXX" autocomplete="off"><button class="btn btn-primary" type="submit">Cek</button></form>
-<p class="hint center" style="margin-top:10px">Nomor invoice ada di halaman sukses dan di email struk pesananmu.</p>
+<form id="track-invoice-form" method="post"><div class="row"><input class="input mono" id="track-invoice" placeholder="HS-20261130-XXXXXXXX" autocomplete="off"><button class="btn btn-primary" type="submit">Cek</button></div>
+<input class="input" id="track-email-inv" type="email" placeholder="email yang dipakai saat belanja (opsional, dianjurkan)" autocomplete="email" style="margin-top:10px"></form>
+<p class="hint center" style="margin-top:10px">Nomor invoice ada di halaman sukses dan di email struk pesananmu. Tambahkan email yang dipakai saat belanja untuk melihat detail lengkap (termasuk akun).</p>
 </div>
 <div data-pane="email">
 <form class="row" id="track-email-form" method="post"><input class="input" id="track-email" type="email" placeholder="nama@email.com" autocomplete="email"><button class="btn btn-primary" type="submit">Cek</button></form>

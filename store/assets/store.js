@@ -85,6 +85,32 @@
     });
   }
 
+  /* ---- Email pembeli (sessionStorage) ----
+     Kontrak backend baru: GET /api/orders/{ref} dan /refresh
+     mengembalikan respons LENGKAP (PII + deliveries) hanya bila ?email=
+     cocok dengan buyer_email; tanpa email yang cocok, respons
+     TEREDUKSI (tanpa buyer_*, tanpa deliveries — tapi tetap membawa
+     payments/QR, jadi halaman pembayaran tidak pernah diblokir).
+     Email disimpan di sessionStorage (bukan localStorage): cukup hidup
+     selama sesi belanja, tidak menempel permanen di perangkat. */
+  var BUYER_EMAIL_KEY = 'hs_buyer_email';
+  function getBuyerEmail() {
+    try { return sessionStorage.getItem(BUYER_EMAIL_KEY) || ''; } catch (e) { return ''; }
+  }
+  function setBuyerEmail(email) {
+    try {
+      if (email) sessionStorage.setItem(BUYER_EMAIL_KEY, email);
+      else sessionStorage.removeItem(BUYER_EMAIL_KEY);
+    } catch (e) { /* storage tidak tersedia: lanjut tanpa email */ }
+  }
+  /* Tambah ?email=<tersimpan> ke path /api/orders/... bila ada email
+     tersimpan. Path lain (produk, voucher, recent-orders) tidak disentuh. */
+  function orderPath(path) {
+    var email = getBuyerEmail();
+    if (!email) return path;
+    return path + (path.indexOf('?') >= 0 ? '&' : '?') + 'email=' + encodeURIComponent(email);
+  }
+
   function showErr(box, msg) {
     if (!box) return;
     box.textContent = msg;
@@ -583,6 +609,9 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(orderBody)
       }).then(function (data) {
+        /* Simpan email pembeli agar halaman pembayaran/sukses bisa
+           meminta respons lengkap (?email=) dari backend. */
+        setBuyerEmail(email);
         location.href = 'pembayaran?ref=' + encodeURIComponent(data.order.reference);
       }).catch(function (err) {
         submitBtn.disabled = false;
@@ -692,7 +721,9 @@
       pollTimer = null; tickTimer = null;
     }
     function checkOnce(source) {
-      return api('/api/orders/' + encodeURIComponent(ref) + '/refresh').then(function (order) {
+      /* ?email= dari sessionStorage bila ada; tanpa email pun QR dan
+         status tetap tampil karena respons tereduksi membawa payments. */
+      return api(orderPath('/api/orders/' + encodeURIComponent(ref) + '/refresh')).then(function (order) {
         if (order.status === 'paid' || order.status === 'paid_unfulfilled') {
           stopTimers();
           location.href = 'sukses?ref=' + encodeURIComponent(ref);
@@ -722,7 +753,7 @@
       checkOnce('poll');
     }
 
-    api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
+    api(orderPath('/api/orders/' + encodeURIComponent(ref))).then(function (order) {
       if (order.status === 'paid' || order.status === 'paid_unfulfilled') {
         location.href = 'sukses?ref=' + encodeURIComponent(ref);
         return;
@@ -749,8 +780,20 @@
       return;
     }
     box.innerHTML = loadingHtml('Memuat pesanan…');
-    api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
-      if (order.status === 'paid') return renderPaid(order);
+    loadSuccess(false);
+
+    /* Muat ulang detail; emailTried = true bila email sudah pernah
+       dicoba untuk pesanan ini (tersimpan atau baru diketik). */
+    function loadSuccess(emailTried) {
+    api(orderPath('/api/orders/' + encodeURIComponent(ref))).then(function (order) {
+      if (order.status === 'paid') {
+        if ((order.deliveries || []).length) return renderPaid(order);
+        /* Lunas tapi deliveries kosong = respons tereduksi (email belum
+           diberikan / belum cocok). Minta email pembeli untuk memuat
+           ulang detail pengiriman; renderPaid tetap dipakai begitu
+           deliveries hadir. */
+        return renderAskEmail(emailTried || !!getBuyerEmail());
+      }
       /* B4: pembayaran lunas tapi stok habis — jangan jatuh ke cabang
          generik; jelaskan situasinya dan arahkan ke admin. */
       if (order.status === 'paid_unfulfilled') {
@@ -775,6 +818,36 @@
     }).catch(function () {
       box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">?</div><h3>Pesanan tidak ditemukan</h3><p class="muted" style="margin:8px auto 18px;max-width:380px">Periksa lagi nomor invoice kamu, atau hubungi admin.</p><a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">WhatsApp admin</a></div>';
     });
+    }
+
+    /* Pembayaran lunas tapi detail pengiriman belum bisa ditampilkan
+       (respons tereduksi). Minta email pembeli, simpan ke
+       sessionStorage, lalu muat ulang dengan ?email= itu. */
+    function renderAskEmail(emailTried) {
+      var mismatch = emailTried
+        ? '<p class="muted" style="margin:14px auto 0;max-width:420px">Email tidak cocok dengan pesanan ini, periksa lagi atau hubungi admin.</p>'
+        : '';
+      box.innerHTML = '<div class="card pad-lg center"><div class="state-ico ok">✓</div><h2>Pembayaran berhasil</h2>' +
+        '<p class="muted" style="margin:8px auto 0;max-width:420px">Pesanan <span class="mono">' + esc(ref) + '</span> sudah lunas.</p>' + mismatch +
+        '<p class="muted" style="margin:14px auto 0;max-width:420px">Masukkan email yang dipakai saat belanja untuk melihat detail pengiriman.</p>' +
+        '<form class="row wrapf" id="success-email-form" method="post" style="justify-content:center;margin-top:18px">' +
+        '<input class="input" id="success-email" type="email" placeholder="nama@email.com" autocomplete="email" value="' + esc(getBuyerEmail()) + '" style="max-width:280px">' +
+        '<button class="btn btn-primary" type="submit">Tampilkan detail</button></form>' +
+        '<div class="err" id="success-email-error" style="margin-top:14px"></div>' +
+        '<div class="row wrapf" style="justify-content:center;margin-top:18px"><a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">WhatsApp admin</a></div></div>';
+      $('#success-email-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var email = $('#success-email').value.trim();
+        if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) {
+          var eb = $('#success-email-error');
+          if (eb) { eb.textContent = 'Email tidak valid. Cek lagi ya.'; eb.classList.add('on'); }
+          return;
+        }
+        setBuyerEmail(email);
+        box.innerHTML = loadingHtml('Memuat pesanan…');
+        loadSuccess(true);
+      });
+    }
 
     function renderPaid(order) {
       var v = voucherOf(order);
@@ -860,14 +933,17 @@
     }
 
     function orderSummaryHtml(order) {
-      var v = voucherOf(order);
-      return '<div class="card pad-lg" style="margin-bottom:16px"><div class="row between wrapf"><div><span class="mono muted" style="font-size:.86rem">' + esc(order.reference) + '</span>' +
+      /* Ringkasan lookup email (kontrak backend baru): hanya
+         reference_masked, product_id, qty, status, created_at — TANPA
+         total, voucher, delivered, dan reference utuh. Karena itu
+         tidak ada tombol "Lihat detail": detail lengkap butuh nomor
+         invoice utuh dari email struk, lewat tab invoice. */
+      return '<div class="card pad-lg" style="margin-bottom:16px"><div class="row between wrapf"><div><span class="mono muted" style="font-size:.86rem">' + esc(order.reference_masked || '') + '</span>' +
         '<h3 style="margin-top:6px">' + esc(productName(order.product_id)) + ' × ' + order.qty + '</h3>' +
-        '<p class="muted" style="margin-top:6px;font-size:.9rem">' + rp(order.total) + ' · ' + fmtDate(order.created_at) +
-        (v ? ' · Voucher ' + esc(v.code) + ' −' + rp(v.amount) : '') +
-        (order.delivered ? ' · Terkirim' : '') + '</p></div>' +
+        '<p class="muted" style="margin-top:6px;font-size:.9rem">Dibuat ' + fmtDate(order.created_at) + '.</p>' +
+        '<p class="muted" style="margin-top:6px;font-size:.9rem">Untuk melihat detail, masukkan nomor invoice dari email struk kamu.</p></div>' +
         '<div class="row wrapf">' + statusBadge(order.status) +
-        '<a class="btn btn-ghost btn-sm" href="cek-pesanan?ref=' + esc(order.reference) + '">Lihat detail</a></div></div></div>';
+        '<button class="btn btn-ghost btn-sm" type="button" data-goto-tab="inv">Lihat detail pakai invoice</button></div></div></div>';
     }
 
     function notFoundHtml(text) {
@@ -876,9 +952,18 @@
         '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">WhatsApp admin</a></div>';
     }
 
-    function searchByRef(ref) {
+    function searchByRef(ref, email) {
       result.innerHTML = loadingHtml('Mencari pesanan…');
-      api('/api/orders/' + encodeURIComponent(ref)).then(function (order) {
+      /* Email dari form invoice bila diisi; kalau tidak, pakai email
+         tersimpan di sessionStorage (mis. dari sesi belanja). */
+      var path = '/api/orders/' + encodeURIComponent(ref);
+      if (email) {
+        setBuyerEmail(email);
+        path += '?email=' + encodeURIComponent(email);
+      } else {
+        path = orderPath(path);
+      }
+      api(path).then(function (order) {
         result.innerHTML = orderDetailHtml(order);
       }).catch(function () {
         result.innerHTML = notFoundHtml('Invoice tidak ditemukan. Periksa lagi nomor invoice kamu, atau hubungi admin.');
@@ -893,7 +978,7 @@
           result.innerHTML = notFoundHtml('Tidak ada pesanan untuk email ini. Coba pakai email lain yang dipakai saat belanja.');
           return;
         }
-        result.innerHTML = '<p class="muted" style="margin-bottom:16px">' + orders.length + ' pesanan ditemukan untuk ' + esc(email) + '. Detail lengkap (termasuk akun) hanya bisa dibuka lewat nomor invoice.</p>' +
+        result.innerHTML = '<p class="muted" style="margin-bottom:16px">' + orders.length + ' pesanan ditemukan untuk ' + esc(email) + '. Nomor invoice disamarkan demi keamanan; detail lengkap (termasuk akun) hanya bisa dibuka lewat nomor invoice utuh dari email struk.</p>' +
           orders.map(orderSummaryHtml).join('');
       }).catch(function (err) {
         result.innerHTML = notFoundHtml(err.message);
@@ -903,7 +988,8 @@
     if (formInv) formInv.addEventListener('submit', function (e) {
       e.preventDefault();
       var ref = $('#track-invoice').value.trim();
-      if (ref) searchByRef(ref);
+      var emailInv = $('#track-email-inv') ? $('#track-email-inv').value.trim() : '';
+      if (ref) searchByRef(ref, emailInv || null);
     });
     if (formEmail) formEmail.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -913,6 +999,19 @@
         return;
       }
       searchByEmail(email);
+    });
+
+    /* Tombol "Lihat detail pakai invoice" di ringkasan email: pindah
+       ke tab invoice (handler tab ada di app.js, jadi klik tombol
+       tab-nya langsung) dan fokuskan input invoice. */
+    result.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-goto-tab]') : null;
+      if (!b) return;
+      var tabBtn = $('[data-tab="' + b.getAttribute('data-goto-tab') + '"]');
+      if (!tabBtn) return;
+      tabBtn.click();
+      var inv = $('#track-invoice');
+      if (inv) inv.focus();
     });
 
     var ref0 = params.get('ref'), email0 = params.get('email');
