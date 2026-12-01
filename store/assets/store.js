@@ -276,9 +276,12 @@
             ? cs[Math.floor(cs.length / 2)].offsetLeft - cs[0].offsetLeft
             : 0;
         }
-        var dt = Math.min(50, ts - (recentLast || ts));
+        /* Kecepatan berbasis WAKTU, bukan jumlah frame: dt dibatasi
+           1000ms agar gerak tetap ±50px/detik walau rAF di-throttle
+           browser (tanpa batas ini, rAF 1Hz cuma jalan 2,5px/detik). */
+        var dt = Math.min(1000, ts - (recentLast || ts));
         var next = list.scrollLeft + dt * 0.05;
-        if (recentSetW > 0 && next >= recentSetW) next -= recentSetW;
+        if (recentSetW > 0) next %= recentSetW;
         list.scrollLeft = next;
       }
     }
