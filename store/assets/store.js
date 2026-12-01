@@ -101,6 +101,22 @@
     return (PRODUCTS[id] && PRODUCTS[id].name) || id;
   }
 
+  /* Voucher pada respons order: backend mengirim field voucher
+     (objek {code, discount_pct, discount_amount}) atau field datar
+     voucher_code / discount_amount. Dua bentuk ditangani supaya
+     tampilan tidak pecah bila backend memakai salah satunya. */
+  function voucherOf(order) {
+    if (!order) return null;
+    var v = order.voucher;
+    if (v && typeof v === 'object') {
+      return { code: v.code || v.voucher_code || '', pct: v.discount_pct, amount: v.discount_amount };
+    }
+    if (order.voucher_code || order.discount_amount) {
+      return { code: order.voucher_code || '', pct: order.discount_pct, amount: order.discount_amount };
+    }
+    return null;
+  }
+
   /* Link/tombol beli yang masih .is-disabled tidak boleh bisa diklik.
      pointer-events:none di CSS hanya menahan klik mouse; Enter lewat
      keyboard tetap memicu click, jadi cegah juga di sini. */
@@ -241,8 +257,24 @@
       var note0 = params.get('note') || '';
       if (note0) reffInput.value = note0;
     }
+    /* Voucher: satu kode per order. Diskon = persen × (harga × qty),
+       dihitung SEBELUM fee; fee QRIS dihitung dari total setelah diskon
+       (pakai qrisFee() yang sama). Voucher ikut qty baru karena
+       renderSummary() selalu menghitung ulang dari qty saat ini. */
+    var voucher = null; /* {code, discount_pct} atau null */
+    var voucherInput = $('#f-voucher');
+    var voucherApplyBtn = $('#voucher-apply');
+    var voucherRemoveBtn = $('#voucher-remove');
+    var voucherMsg = $('#voucher-msg');
+    function setVoucherMsg(text, isErr) {
+      if (!voucherMsg) return;
+      voucherMsg.textContent = text || '';
+      voucherMsg.style.color = isErr ? '#fca5a5' : '';
+    }
     function renderSummary() {
-      var total = product.price * qty;
+      var subtotal = product.price * qty;
+      var discount = voucher ? Math.round(subtotal * voucher.discount_pct / 100) : 0;
+      var total = subtotal - discount;
       var fee = qrisFee(total);
       var ico = productId === 'netflix'
         ? '<div class="ico" style="margin:0;background:rgba(229,9,20,.15);color:var(--netflix);font-weight:800">N</div>'
@@ -253,10 +285,50 @@
         (productId === 'netflix' ? ' · Garansi 25–30 hari' : '') + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
+        (voucher ? '<div class="kv"><span>Diskon voucher (' + esc(voucher.code) + ')</span><span>−' + rp(discount) + '</span></div>' : '') +
         '<div class="kv"><span>Biaya layanan (QRIS ' + qrisRateLabel(total) + ')</span><span>' + rp(fee) + '</span></div>' +
         '<div class="kv total"><span>Total bayar</span><span>' + rp(total + fee) + '</span></div>';
       submitBtn.textContent = 'Bayar ' + rp(total + fee) + ' →';
     }
+    function applyVoucher() {
+      if (!voucherInput || !voucherApplyBtn) return;
+      var code = voucherInput.value.trim().toUpperCase();
+      if (!code) { setVoucherMsg('Masukkan kode voucher dulu.', true); return; }
+      voucherApplyBtn.disabled = true;
+      voucherApplyBtn.textContent = 'Memeriksa…';
+      setVoucherMsg('', false);
+      api('/api/vouchers/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code })
+      }).then(function (data) {
+        voucher = { code: data.code || code, discount_pct: data.discount_pct };
+        voucherInput.value = voucher.code;
+        voucherInput.disabled = true;
+        voucherApplyBtn.disabled = true;
+        voucherApplyBtn.textContent = 'Terapkan';
+        if (voucherRemoveBtn) voucherRemoveBtn.hidden = false;
+        setVoucherMsg('Voucher ' + voucher.code + ' diterapkan: diskon ' + voucher.discount_pct + '%.', false);
+        renderSummary();
+      }).catch(function (err) {
+        setVoucherMsg(err.message, true);
+        voucherApplyBtn.disabled = false;
+        voucherApplyBtn.textContent = 'Terapkan';
+      });
+    }
+    function removeVoucher() {
+      voucher = null;
+      if (voucherInput) { voucherInput.value = ''; voucherInput.disabled = false; }
+      if (voucherApplyBtn) voucherApplyBtn.disabled = false;
+      if (voucherRemoveBtn) voucherRemoveBtn.hidden = true;
+      setVoucherMsg('', false);
+      renderSummary();
+    }
+    if (voucherApplyBtn) voucherApplyBtn.addEventListener('click', applyVoucher);
+    if (voucherInput) voucherInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyVoucher(); }
+    });
+    if (voucherRemoveBtn) voucherRemoveBtn.addEventListener('click', removeVoucher);
     /* Harga resmi dari API; kalau API tidak terjangkau, pakai harga lokal. */
     api('/api/products').then(function (data) {
       var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
@@ -286,14 +358,16 @@
       if (productId === 'muse-reff' && !note) return showErr(errBox, 'Link / kode referral wajib diisi.');
       submitBtn.disabled = true;
       submitBtn.textContent = 'Memproses…';
+      var orderBody = {
+        product_id: productId, qty: qty, buyer_name: name,
+        buyer_email: email, buyer_phone: phone || null,
+        buyer_note: note || null, payment_method: 'qris'
+      };
+      if (voucher) orderBody.voucher_code = voucher.code;
       api('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          product_id: productId, qty: qty, buyer_name: name,
-          buyer_email: email, buyer_phone: phone || null,
-          buyer_note: note || null, payment_method: 'qris'
-        })
+        body: JSON.stringify(orderBody)
       }).then(function (data) {
         location.href = 'pembayaran?ref=' + encodeURIComponent(data.order.reference);
       }).catch(function (err) {
@@ -487,6 +561,10 @@
     });
 
     function renderPaid(order) {
+      var v = voucherOf(order);
+      var voucherNote = v
+        ? '<div class="note" style="margin-top:16px"><span>Voucher <b>' + esc(v.code) + '</b> dipakai · hemat <b>' + rp(v.amount) + '</b>.</span></div>'
+        : '';
       var deliveries = (order.deliveries || []).map(function (d) {
         var p = d.payload || {};
         if (p.message) return '<div class="delivery-msg">' + esc(p.message) + '</div>';
@@ -503,6 +581,7 @@
         '<p class="muted" style="margin-top:10px">Pesanan <b>' + esc(productName(order.product_id)) + ' × ' + order.qty + '</b> sudah dikirim. Salinannya kami kirim ke email kamu — cek inbox (termasuk folder spam) bila belum masuk.</p></div>' +
         '<div class="invoice-big"><small>Nomor Invoice</small><strong>' + esc(order.reference) + '</strong>' +
         '<button class="btn btn-ghost btn-sm" data-copy="' + esc(order.reference) + '">Salin nomor invoice</button></div>' +
+        voucherNote +
         '<div class="note" style="margin-top:16px"><span>Simpan nomor ini baik-baik, dibutuhkan untuk cek pesanan &amp; klaim garansi.</span></div>' +
         '<div class="stack" style="margin-top:24px">' + deliveries + '</div>' +
         '<div class="row wrapf" style="justify-content:center;margin-top:24px"><a class="btn btn-ghost" href="cek-pesanan?ref=' + esc(order.reference) + '">Lihat status pesanan</a>' +
@@ -540,6 +619,10 @@
     }
 
     function orderDetailHtml(order) {
+      var v = voucherOf(order);
+      var voucherLine = v
+        ? '<p class="muted" style="margin-top:4px;font-size:.93rem">Diskon voucher <b>' + esc(v.code) + '</b>: −' + rp(v.amount) + '.</p>'
+        : '';
       var action = '';
       if (order.status === 'pending') {
         action = '<a class="btn btn-primary btn-sm" href="pembayaran?ref=' + esc(order.reference) + '">Bayar sekarang</a>';
@@ -555,14 +638,17 @@
         '<div class="grid-2"><div><h3>' +
         (order.status === 'paid' ? 'Pesanan terkirim' : order.status === 'pending' ? 'Belum dibayar' : (STATUS[order.status] || [''])[0]) + '</h3>' +
         '<p class="muted" style="margin-top:8px;font-size:.93rem">Total ' + rp(order.total) + ' · Dibuat ' + fmtDate(order.created_at) + '.</p>' +
+        voucherLine +
         '<div class="row wrapf" style="margin-top:18px">' + action + '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">Klaim garansi</a></div></div>' +
         timelineHtml(order) + '</div></div>';
     }
 
     function orderSummaryHtml(order) {
+      var v = voucherOf(order);
       return '<div class="card pad-lg" style="margin-bottom:16px"><div class="row between wrapf"><div><span class="mono muted" style="font-size:.86rem">' + esc(order.reference) + '</span>' +
         '<h3 style="margin-top:6px">' + esc(productName(order.product_id)) + ' × ' + order.qty + '</h3>' +
         '<p class="muted" style="margin-top:6px;font-size:.9rem">' + rp(order.total) + ' · ' + fmtDate(order.created_at) +
+        (v ? ' · Voucher ' + esc(v.code) + ' −' + rp(v.amount) : '') +
         (order.delivered ? ' · Terkirim' : '') + '</p></div>' +
         '<div class="row wrapf">' + statusBadge(order.status) +
         '<a class="btn btn-ghost btn-sm" href="cek-pesanan?ref=' + esc(order.reference) + '">Lihat detail</a></div></div></div>';

@@ -399,4 +399,93 @@
     reloadHandlers["orders"] = loadOrders;
     loadOrders();
   }
+
+  // ---- Halaman voucher ----
+  var voucherBody = $("#voucher-table-body");
+  if (voucherBody) {
+    var allVouchers = [];
+    var voucherUsed = function (v) {
+      if (typeof v.used_count === "number") return v.used_count;
+      if (typeof v.used === "number") return v.used;
+      if (typeof v.uses === "number") return v.uses;
+      return 0;
+    };
+    var voucherActive = function (v) {
+      if (typeof v.active === "boolean") return v.active;
+      if (typeof v.status === "string") return v.status === "active";
+      return true;
+    };
+    var renderVouchers = function () {
+      var activeCount = 0, usedTotal = 0;
+      allVouchers.forEach(function (v) {
+        if (voucherActive(v)) activeCount++;
+        usedTotal += voucherUsed(v);
+      });
+      var el;
+      if ((el = $("#voucher-total"))) el.textContent = allVouchers.length;
+      if ((el = $("#voucher-active"))) el.textContent = activeCount;
+      if ((el = $("#voucher-used"))) el.textContent = usedTotal;
+      voucherBody.innerHTML = allVouchers.map(function (v) {
+        var used = voucherUsed(v);
+        var active = voucherActive(v);
+        var badge = active ? '<span class="badge ok">Aktif</span>' : '<span class="badge">Nonaktif</span>';
+        return '<tr><td><span class="mono">' + esc(v.code) + '</span></td><td>' + esc(v.discount_pct) + '%</td>'
+          + '<td>' + used + ' / ' + esc(v.max_uses) + ' <span class="dim">(sisa ' + Math.max(0, v.max_uses - used) + ')</span></td>'
+          + '<td>' + badge + '</td>'
+          + '<td><button class="accent" data-toggle-voucher="' + esc(v.code) + '" style="background:none;border:0;cursor:pointer;padding:0">' + (active ? 'Nonaktifkan' : 'Aktifkan') + '</button>'
+          + ' · <button class="accent" data-del-voucher="' + esc(v.code) + '" style="background:none;border:0;cursor:pointer;padding:0">Hapus</button></td></tr>';
+      }).join("") || '<tr><td colspan="5" class="muted">Belum ada voucher. Buat lewat formulir di samping.</td></tr>';
+    };
+    var loadVouchers = function () {
+      voucherBody.innerHTML = '<tr><td colspan="5" class="muted">Memuat…</td></tr>';
+      return api("/api/admin/vouchers").then(function (d) { allVouchers = d.vouchers || []; renderVouchers(); }).catch(function () {
+        voucherBody.innerHTML = '<tr><td colspan="5" class="muted">' + loadErrorHtml("Gagal memuat voucher. Periksa koneksi lalu muat ulang.", "vouchers") + "</td></tr>";
+      });
+    };
+    reloadHandlers["vouchers"] = loadVouchers;
+    voucherBody.addEventListener("click", function (e) {
+      var toggleBtn = e.target.closest("[data-toggle-voucher]");
+      if (toggleBtn) {
+        var code = toggleBtn.getAttribute("data-toggle-voucher");
+        var cur = null;
+        allVouchers.forEach(function (v) { if (v.code === code) cur = v; });
+        toggleBtn.disabled = true;
+        api("/api/admin/vouchers/" + encodeURIComponent(code), { method: "PATCH", body: { active: !voucherActive(cur || {}) } })
+          .then(loadVouchers).catch(function (err) { alert("Gagal mengubah status: " + err.message); toggleBtn.disabled = false; });
+        return;
+      }
+      var delBtn = e.target.closest("[data-del-voucher]");
+      if (delBtn) {
+        var code2 = delBtn.getAttribute("data-del-voucher");
+        if (!confirm("Hapus voucher " + code2 + "? Pesanan yang sudah memakai voucher ini tidak berubah.")) return;
+        delBtn.disabled = true;
+        api("/api/admin/vouchers/" + encodeURIComponent(code2), { method: "DELETE" })
+          .then(loadVouchers).catch(function (err) { alert("Gagal menghapus: " + err.message); delBtn.disabled = false; });
+      }
+    });
+    var addForm = $("#voucher-add-form");
+    if (addForm) {
+      addForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var note = $("#voucher-add-note");
+        var showNote = function (t) { if (note) { note.style.display = ""; note.textContent = t; } };
+        var code = $("#voucher-code").value.trim().toUpperCase();
+        if (!/^[A-Z0-9_-]{3,32}$/.test(code)) { showNote("Kode tidak valid: 3–32 karakter, hanya huruf, angka, - dan _."); return; }
+        var pct = parseInt($("#voucher-pct").value, 10);
+        var maxUses = parseInt($("#voucher-max-uses").value, 10);
+        if (!maxUses || maxUses < 1) { showNote("Stok pemakaian harus bilangan bulat minimal 1."); return; }
+        var btn = addForm.querySelector("button[type=submit]");
+        btn.disabled = true; btn.textContent = "Menyimpan…";
+        api("/api/admin/vouchers", { method: "POST", body: { code: code, discount_pct: pct, max_uses: maxUses } })
+          .then(function () {
+            addForm.reset();
+            showNote("Voucher " + code + " dibuat.");
+            return loadVouchers();
+          })
+          .catch(function (err) { showNote("Gagal: " + err.message); })
+          .finally(function () { btn.disabled = false; btn.textContent = "Buat voucher"; });
+      });
+    }
+    loadVouchers();
+  }
 })();
