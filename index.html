@@ -48,6 +48,7 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   <nav class="nav-links" aria-label="Main navigation">
     <a href="#about" data-en="About" data-id="Tentang">About</a>
     <a href="#projects" data-en="Projects" data-id="Proyek">Projects</a>
+    <a href="/store" data-en="Store" data-id="Toko">Store</a>
     <a href="#services" data-en="Services" data-id="Jasa">Services</a>
     <a href="#showcase" data-en="Showcase" data-id="Etalase">Showcase</a>
     <a href="#demo" data-en="Live Demo" data-id="Demo Langsung">Live Demo</a>
@@ -65,6 +66,7 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   <nav class="mobile-nav" id="mobileNavigation" aria-label="Mobile navigation">
     <a href="#about" data-en="About" data-id="Tentang">About</a>
     <a href="#projects" data-en="Projects" data-id="Proyek">Projects</a>
+    <a href="/store" data-en="Store" data-id="Toko">Store</a>
     <a href="#services" data-en="Services" data-id="Jasa">Services</a>
     <a href="#showcase" data-en="Showcase" data-id="Etalase">Showcase</a>
     <a href="#demo" data-en="Live Demo" data-id="Demo Langsung">Live Demo</a>
@@ -207,6 +209,17 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
         <p class="small wa-note" data-en="Illustration of the WhatsApp report flow — photo → log → daily recap. Not a real chat." data-id="Ilustrasi alur lapor via WhatsApp — foto → log → rekap harian. Bukan chat asli.">Illustration of the WhatsApp report flow — photo → log → daily recap. Not a real chat.</p>
       </div>
       <p class="small" data-en="Real graphs from the live dashboard, shared with permission. Tables and personal totals are still kept private." data-id="Grafik asli dari dashboard live, dibagikan dengan izin. Tabel dan total pribadi tetap dirahasiakan.">Real graphs from the live dashboard, shared with permission. Tables and personal totals are still kept private.</p>
+    </div>
+  </article>
+  <article class="project project--shop reveal" style="grid-template-columns:minmax(0,1fr)">
+    <div class="project-info" data-case="03 / HamsOne Store">
+      <p class="project-tag">My own store • Web + Telegram bot • QRIS • Live</p>
+      <h3>HamsOne Store</h3>
+      <p><strong data-en="Problem:" data-id="Masalah:">Problem:</strong> <span data-en="I needed a storefront for the digital accounts I sell — Netflix profiles and Muse AI referrals — where buyers could pay and receive their order without me being online." data-id="Saya butuh etalase untuk akun digital yang saya jual — profile Netflix dan referral Muse AI — tempat pembeli bisa bayar dan menerima pesanan tanpa saya harus online.">I needed a storefront for the digital accounts I sell — Netflix profiles and Muse AI referrals — where buyers could pay and receive their order without me being online.</span></p>
+      <p><strong data-en="Solution:" data-id="Solusi:">Solution:</strong> <span data-en="A static storefront on GitHub Pages plus a FastAPI backend on my own VPS: QRIS payment via BeliBayar, automatic stock reservation, instant delivery, a Telegram bot selling the same stock, and a real admin panel." data-id="Etalase statis di GitHub Pages plus backend FastAPI di VPS saya sendiri: bayar QRIS lewat BeliBayar, stok terkunci otomatis, pengiriman instan, bot Telegram yang menjual stok yang sama, dan panel admin asli.">A static storefront on GitHub Pages plus a FastAPI backend on my own VPS: QRIS payment via BeliBayar, automatic stock reservation, instant delivery, a Telegram bot selling the same stock, and a real admin panel.</span></p>
+      <p><strong data-en="Result:" data-id="Hasil:">Result:</strong> <span data-en="Live since 30 November 2026. Real buyers arrived on the first day — the first Netflix order was paid and delivered automatically." data-id="Live sejak 30 November 2026. Pembeli asli datang di hari pertama — order Netflix pertama lunas dan terkirim otomatis.">Live since 30 November 2026. Real buyers arrived on the first day — the first Netflix order was paid and delivered automatically.</span></p>
+      <p class="small" data-en="Prices in the shop: Netflix Rp24,000 per profile, Reff Muse AI Rp1,800 per reff." data-id="Harga di toko: Netflix Rp24.000 per profile, Reff Muse AI Rp1.800 per reff.">Prices in the shop: Netflix Rp24,000 per profile, Reff Muse AI Rp1,800 per reff.</p>
+      <p style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="/store" data-en="Visit HamsOne Store →" data-id="Kunjungi HamsOne Store →">Visit HamsOne Store →</a><a class="btn btn-ghost" href="https://t.me/HamsOneBot" target="_blank" rel="noopener" data-en="Order via Telegram" data-id="Pesan lewat Telegram">Order via Telegram</a></p>
     </div>
   </article>
 </section>
