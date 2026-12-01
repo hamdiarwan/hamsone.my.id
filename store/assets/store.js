@@ -256,36 +256,40 @@
      Mouse bisa menyeret baris (tanpa menyeleksi teks); sentuhan
      tetap pakai swipe bawaan. */
   var recentRaf = null;
-  var recentLast = 0;
+  var recentLastMs = 0;
   var recentSetW = 0;
   var recentPausedUntil = 0;
   var recentAutoWired = false;
   var recentDragging = false;
-  function recentTick(ts) {
+  function recentTick() {
     var list = document.getElementById('recent-list');
     if (!list) { recentRaf = null; return; }
-    if (!document.hidden && !recentDragging &&
-        Date.now() >= recentPausedUntil) {
-      var r = list.getBoundingClientRect();
-      if (r.bottom >= 0 && r.top <= window.innerHeight &&
-          list.scrollWidth > list.clientWidth + 4) {
-        if (recentSetW <= 0) {
-          /* Section sempat hidden saat start — ukur ulang begitu terlihat */
-          var cs = list.querySelectorAll('.recent-card');
-          recentSetW = (cs.length > 1)
-            ? cs[Math.floor(cs.length / 2)].offsetLeft - cs[0].offsetLeft
-            : 0;
-        }
-        /* Kecepatan berbasis WAKTU, bukan jumlah frame: dt dibatasi
-           1000ms agar gerak tetap ±50px/detik walau rAF di-throttle
-           browser (tanpa batas ini, rAF 1Hz cuma jalan 2,5px/detik). */
-        var dt = Math.min(1000, ts - (recentLast || ts));
-        var next = list.scrollLeft + dt * 0.05;
-        if (recentSetW > 0) next %= recentSetW;
-        list.scrollLeft = next;
-      }
+    var now = Date.now();
+    if (document.hidden || recentDragging || now < recentPausedUntil) {
+      recentLastMs = now; /* jangan menumpuk dt selama jeda */
+      recentRaf = requestAnimationFrame(recentTick);
+      return;
     }
-    recentLast = ts;
+    var r = list.getBoundingClientRect();
+    if (r.bottom >= 0 && r.top <= window.innerHeight &&
+        list.scrollWidth > list.clientWidth + 4) {
+      if (recentSetW <= 0) {
+        /* Section sempat hidden saat start — ukur ulang begitu terlihat */
+        var cs = list.querySelectorAll('.recent-card');
+        recentSetW = (cs.length > 1)
+          ? cs[Math.floor(cs.length / 2)].offsetLeft - cs[0].offsetLeft
+          : 0;
+      }
+      /* dt dari JAM DINDING (Date.now), bukan timestamp rAF: kalau
+         browser men-throttle frame, timestamp rAF ikut melambat
+         (di browser tes cuma maju ~40ms per detik) sementara jam
+         dinding tetap jalan — jadi kecepatannya tetap ±50px/detik. */
+      var dt = Math.min(1000, now - (recentLastMs || now));
+      var next = list.scrollLeft + dt * 0.05;
+      if (recentSetW > 0) next %= recentSetW;
+      list.scrollLeft = next;
+    }
+    recentLastMs = now;
     recentRaf = requestAnimationFrame(recentTick);
   }
   function startRecentAuto() {
@@ -298,7 +302,7 @@
       ? cards[Math.floor(cards.length / 2)].offsetLeft - cards[0].offsetLeft
       : 0;
     if (recentRaf) return; /* loop sudah jalan */
-    recentLast = 0;
+    recentLastMs = 0;
     recentRaf = requestAnimationFrame(recentTick);
     if (recentAutoWired) return;
     recentAutoWired = true;
