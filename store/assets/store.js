@@ -11,6 +11,10 @@
     netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 }
   };
+  /* Kode referral Muse AI: selalu tepat 6 huruf/angka kapital
+     (keputusan user 1 Des 2026 — link tidak lagi diterima). Satu
+     konstanta supaya aturan ini gampang diubah di satu tempat. */
+  var REFF_CODE_RE = /^[A-Z0-9]{6}$/;
   var STATUS = {
     pending: ['Menunggu pembayaran', 'warn'],
     paid: ['Selesai', 'ok'],
@@ -196,16 +200,43 @@
     var qtyInput = $('.qty input');
     var link = $('#buy-link');
     if (!qtyInput || !link) return;
-    var noteInput = $('#reff-link');
+    var noteInput = $('#reff-code');
+    var reffHint = $('#reff-hint');
     var stockHint = $('#stock-hint');
     /* Batas qty efektif: default = PRODUCTS.max; untuk Netflix
        dipersempit ke stok tersedia setelah /api/products menjawab. */
     var effectiveMax = PRODUCTS[productId].max;
+    /* Reff: tombol "Lanjut ke pembayaran" tidak bisa diklik sebelum
+       kode referral valid (tepat 6 huruf/angka). Pola .is-disabled
+       yang sama dipakai tombol beli saat stok Netflix habis. */
+    function syncReff() {
+      if (!noteInput) return;
+      var upper = noteInput.value.toUpperCase();
+      if (upper !== noteInput.value) noteInput.value = upper;
+      var code = noteInput.value.trim();
+      var ok = REFF_CODE_RE.test(code);
+      link.classList.toggle('is-disabled', !ok);
+      if (ok) link.removeAttribute('aria-disabled');
+      else link.setAttribute('aria-disabled', 'true');
+      if (reffHint) {
+        if (!code) {
+          reffHint.textContent = 'Kode referral terdiri dari 6 huruf/angka, contoh: JJ7P3H.';
+          reffHint.style.color = '';
+        } else if (!ok) {
+          reffHint.textContent = 'Kode referral harus tepat 6 huruf/angka, contoh: JJ7P3H.';
+          reffHint.style.color = '#fca5a5';
+        } else {
+          reffHint.textContent = 'Kode referral valid.';
+          reffHint.style.color = '#86efac';
+        }
+      }
+    }
     function sync() {
       var q = Math.max(1, Math.min(effectiveMax, parseInt(qtyInput.value, 10) || 1));
       var href = 'checkout?product=' + productId + '&qty=' + q;
       if (noteInput && noteInput.value.trim()) href += '&note=' + encodeURIComponent(noteInput.value.trim());
       link.setAttribute('href', href);
+      syncReff();
     }
     qtyInput.addEventListener('input', sync);
     $$('.qty button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(sync, 0); }); });
@@ -255,7 +286,12 @@
       reffField.hidden = false;
       reffInput.required = true;
       var note0 = params.get('note') || '';
-      if (note0) reffInput.value = note0;
+      if (note0) reffInput.value = note0.toUpperCase();
+      /* Huruf besar otomatis saat ketik (maxlength 6 di HTML). */
+      reffInput.addEventListener('input', function () {
+        var upper = reffInput.value.toUpperCase();
+        if (upper !== reffInput.value) reffInput.value = upper;
+      });
     }
     /* Voucher: satu kode per order. Diskon = persen × (harga × qty),
        dihitung SEBELUM fee; fee QRIS dihitung dari total setelah diskon
@@ -350,12 +386,15 @@
       var name = $('#f-name').value.trim();
       var email = $('#f-email').value.trim();
       var phone = $('#f-phone').value.trim();
-      var note = productId === 'muse-reff' ? reffInput.value.trim() : '';
+      var note = productId === 'muse-reff' ? reffInput.value.trim().toUpperCase() : '';
       if (!name) return showErr(errBox, 'Nama wajib diisi.');
       /* B5: validasi email dengan regex sederhana (form memakai
          novalidate, jadi validasi manual ini satu-satunya penjaga). */
       if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) return showErr(errBox, 'Email tidak valid. Cek lagi ya.');
-      if (productId === 'muse-reff' && !note) return showErr(errBox, 'Link / kode referral wajib diisi.');
+      if (productId === 'muse-reff' && !note) return showErr(errBox, 'Kode referral wajib diisi.');
+      /* Kode referral: tepat 6 huruf/angka — server menegakkan hal
+         yang sama di create_order sebelum charge dibuat. */
+      if (productId === 'muse-reff' && !REFF_CODE_RE.test(note)) return showErr(errBox, 'Kode referral harus tepat 6 huruf/angka, contoh: JJ7P3H.');
       submitBtn.disabled = true;
       submitBtn.textContent = 'Memproses…';
       var orderBody = {
@@ -409,6 +448,7 @@
       var pay = (order.payments || [])[0] || {};
       var p = PRODUCTS[order.product_id] || { name: order.product_id, unit: '', price: order.unit_price };
       var total = order.total;
+      var v = voucherOf(order);
       /* Total kotor yang harus dibayar = payment.amount dari BeliBayar
          (harga + fee). Kalau tidak ada (order lama sebelum fee ke
          pembeli), fee 0 dan total bayar = harga. */
@@ -439,6 +479,7 @@
         '<div><b>' + esc(p.name) + '</b><div class="dim" style="font-size:.84rem">' + order.qty + ' ' + p.unit + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + order.qty + ' × ' + rp(order.unit_price) + '</span></div>' +
+        (v ? '<div class="kv"><span>Diskon voucher (' + esc(v.code) + ')</span><span>−' + rp(v.amount) + '</span></div>' : '') +
         '<div class="kv"><span>Biaya layanan (QRIS ' + qrisRateLabel(total) + ')</span><span>' + rp(fee) + '</span></div>' +
         '<div class="kv total"><span>Total bayar</span><span>' + rp(gross) + '</span></div>' +
         '<div class="note" style="margin-top:18px"><span>Simpan nomor invoice buat cek pesanan kapan saja.</span></div></aside></div>';
@@ -571,7 +612,7 @@
         if (p.product === 'muse-reff') {
           return '<div class="card pad-lg" style="text-align:left"><h3>Reff Muse AI × ' + esc(p.qty || order.qty) + '</h3>' +
             '<div class="divider"></div>' +
-            '<div class="kv"><span>Link / kode referral</span><span class="mono" style="word-break:break-all">' + esc(p.referral || '-') + '</span></div>' +
+            '<div class="kv"><span>Kode referral</span><span class="mono" style="word-break:break-all">' + esc(p.referral || '-') + '</span></div>' +
             '<p class="muted" style="margin-top:10px">' + esc(p.note || 'Reff diproses setelah pembayaran lunas.') + '</p></div>';
         }
         return '';

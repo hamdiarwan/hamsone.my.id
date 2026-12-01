@@ -349,7 +349,7 @@
           var reffStatus = o.status === "paid"
             ? "Diproses otomatis via Sondev" + (supStatus ? " · " + esc(supStatus) : "")
             : (ORDER_BADGE[o.status] ? ORDER_BADGE[o.status][1] : o.status);
-          extra = '<div class="divider"></div><div class="kv"><span>Link/kode referral</span><span class="mono" style="font-size:.8rem">' + esc(referral) + "</span></div>"
+          extra = '<div class="divider"></div><div class="kv"><span>Kode referral</span><span class="mono" style="font-size:.8rem">' + esc(referral) + "</span></div>"
             + '<div class="kv"><span>Status reff</span><span>' + reffStatus + "</span></div>"
             + (sondevText ? '<div class="kv"><span>Order Sondev</span><span class="mono" style="font-size:.8rem">' + esc(sondevText) + "</span></div>" : "");
         }
