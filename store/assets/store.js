@@ -407,7 +407,7 @@
           submitBtn.disabled = true;
           /* Tampilkan pesan tanpa scroll (showErr men-scroll; ini
              saat halaman baru dimuat, jadi jangan tarik pembeli). */
-          errBox.textContent = 'Pembelian Reff Muse AI ditutup sementara — supplier sedang maintenance, coba lagi nanti.';
+          errBox.textContent = 'Pembelian Reff Muse AI ditutup sementara, coba lagi nanti.';
           errBox.classList.add('on');
         }
       }
