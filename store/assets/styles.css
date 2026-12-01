@@ -124,7 +124,7 @@ h3{font-size:1.2rem;letter-spacing:-.02em}
 /* jumlah terjual (sold_count dari /api/products): kecil, rapi,
    centang lime; elemen hidden di HTML sampai JS mengisinya */
 .sold{display:block;font-size:.82rem;font-weight:600;color:var(--muted);margin-top:6px}
-.sold::before{content:"✓ ";color:var(--accent);font-weight:800}
+.sold::before{content:"🔥 ";color:var(--accent);font-weight:800}
 .soon{border:1px dashed var(--line-2);border-radius:var(--r-xl);display:grid;place-items:center;text-align:center;padding:32px;color:var(--dim);min-height:120px}
 
 /* steps / features / faq */
