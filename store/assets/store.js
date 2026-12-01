@@ -209,15 +209,22 @@
     /* Reff: tombol "Lanjut ke pembayaran" tidak bisa diklik sebelum
        kode referral valid (tepat 6 huruf/angka). Pola .is-disabled
        yang sama dipakai tombol beli saat stok Netflix habis. */
+    /* Supplier guard (1 Des 2026): bila Sondev down, tombol juga
+       nonaktif dan pemberitahuan maintenance tampil — terlepas dari
+       valid tidaknya kode. State awal fail-open: bila API tidak
+       menjawab, tombol mengikuti aturan kode saja (checkout tetap
+       tidak bisa lolos karena backend menolak ordernya). */
+    var supplierDown = false;
+    var supplierNote = $('#supplier-note');
     function syncReff() {
       if (!noteInput) return;
       var upper = noteInput.value.toUpperCase();
       if (upper !== noteInput.value) noteInput.value = upper;
       var code = noteInput.value.trim();
       var ok = REFF_CODE_RE.test(code);
-      link.classList.toggle('is-disabled', !ok);
-      if (ok) link.removeAttribute('aria-disabled');
-      else link.setAttribute('aria-disabled', 'true');
+      link.classList.toggle('is-disabled', !ok || supplierDown);
+      if (!ok || supplierDown) link.setAttribute('aria-disabled', 'true');
+      else link.removeAttribute('aria-disabled');
       if (reffHint) {
         if (!code) {
           reffHint.textContent = 'Kode referral terdiri dari 6 huruf/angka, contoh: JJ7P3H.';
@@ -257,6 +264,21 @@
         }
         sync();
       }).catch(function () { /* API gagal: tetap pakai batas default (max 5). */ });
+    }
+    /* Supplier guard: bila Sondev down, tutup pembelian reff di
+       halaman ini (pemberitahuan + tombol nonaktif + badge
+       Maintenance). Bila API gagal, fail-open: tombol mengikuti
+       aturan kode saja, backend tetap menolak ordernya. */
+    if (productId === 'muse-reff') {
+      api('/api/products').then(function (data) {
+        var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
+        if (!found || found.supplier_available !== false) return;
+        supplierDown = true;
+        if (supplierNote) supplierNote.hidden = false;
+        var badge = $('[data-stock-for="muse-reff"]');
+        if (badge) { badge.className = 'badge warn'; badge.textContent = 'Maintenance'; }
+        sync();
+      }).catch(function () { /* API gagal: fail-open, lihat di atas. */ });
     }
   }
 
@@ -376,6 +398,18 @@
         var cap = found.max_qty;
         if (typeof found.available_real === 'number' && found.available_real > 0) cap = Math.min(cap, found.available_real);
         qty = Math.max(1, Math.min(qty, cap));
+        /* Supplier guard: bila Sondev down, tutup checkout reff di
+           sini (pesan + tombol Bayar nonaktif). Backend tetap
+           menjadi penegak akhir — order yang lolos dari sini pun
+           ditolak 422 sebelum charge dibuat. Bila API gagal,
+           fail-open: tombol mengikuti aturan biasa. */
+        if (productId === 'muse-reff' && found.supplier_available === false) {
+          submitBtn.disabled = true;
+          /* Tampilkan pesan tanpa scroll (showErr men-scroll; ini
+             saat halaman baru dimuat, jadi jangan tarik pembeli). */
+          errBox.textContent = 'Pembelian Reff Muse AI ditutup sementara — supplier sedang maintenance, coba lagi nanti.';
+          errBox.classList.add('on');
+        }
       }
       renderSummary();
     }).catch(function () { renderSummary(); });

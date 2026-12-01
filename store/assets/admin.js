@@ -171,6 +171,10 @@
         if (warn) warn.style.display = s.netflix_available === 0 ? "" : "none";
         var soldEl = $("#dash-netflix-sold");
         if (soldEl) soldEl.textContent = s.netflix_sold + " terjual";
+        /* Supplier guard: tampilkan peringatan bila Sondev down
+           (pembelian reff ditutup sementara oleh health guard). */
+        var supWarn = $("#dash-supplier-warn");
+        if (supWarn) supWarn.style.display = s.supplier_available === false ? "" : "none";
       }).catch(function () {
         var grid = $("#dash-revenue") && $("#dash-revenue").closest(".grid-4");
         if (!grid) return;
