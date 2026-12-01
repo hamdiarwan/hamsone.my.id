@@ -216,7 +216,7 @@
     api('/api/recent-orders').then(function (data) {
       var orders = (data && data.orders) || [];
       if (!orders.length) return; /* tetap hidden */
-      list.innerHTML = orders.map(function (o) {
+      var cardsHtml = orders.map(function (o) {
         var initial = o.channel === 'telegram' ? 'T' : (o.name || '?').charAt(0).toUpperCase();
         return '<article class="recent-card' + (recentAnimated ? ' in' : '') + '">' +
           '<span class="recent-ava" aria-hidden="true">' + esc(initial) + '</span>' +
@@ -224,6 +224,8 @@
           '<div class="muted" style="font-size:.9rem">membeli ' + esc(o.product) + ' ×' + Number(o.qty || 1) + '</div>' +
           '<div class="recent-time">' + esc(relTime(o.created_at)) + '</div></div></article>';
       }).join('');
+      /* Gandakan isi sekali agar marquee bisa berputar tanpa lompat */
+      list.innerHTML = cardsHtml + cardsHtml;
       startRecentAuto();
       var section = document.getElementById('recent');
       if (section) section.hidden = false;
@@ -246,42 +248,86 @@
     }).catch(function () { /* gagal: section tetap hidden */ });
   }
 
-  /* ---- Auto-scroll "Baru saja dibeli": kartu berjalan sendiri ----
-     Bar geser disembunyikan (CSS), kartunya maju satu-satu tiap
-     ~3,5 detik dan balik ke awal kalau sudah mentok. Jeda 6 detik
-     setelah disentuh/diseret, dan diam kalau section tidak terlihat
-     atau tab tidak aktif. */
-  var recentTimer = null;
+  /* ---- Marquee halus + geser mouse "Baru saja dibeli" ----
+     Kartu digandakan sekali saat render agar putarannya mulus tanpa
+     lompat saat balik ke awal. Gerak kontinu ±50px/detik via
+     requestAnimationFrame; jeda 6 detik setelah disentuh/diseret,
+     dan diam kalau section tidak terlihat atau tab tidak aktif.
+     Mouse bisa menyeret baris (tanpa menyeleksi teks); sentuhan
+     tetap pakai swipe bawaan. */
+  var recentRaf = null;
+  var recentLast = 0;
+  var recentSetW = 0;
   var recentPausedUntil = 0;
   var recentAutoWired = false;
-  function recentStep() {
+  var recentDragging = false;
+  function recentTick(ts) {
     var list = document.getElementById('recent-list');
-    if (!list || document.hidden) return;
-    if (Date.now() < recentPausedUntil) return;
-    var r = list.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > window.innerHeight) return;
-    var max = list.scrollWidth - list.clientWidth;
-    if (max <= 4) return; /* semua kartu muat: tidak perlu jalan */
-    var card = list.querySelector('.recent-card');
-    var step = card ? card.offsetWidth + 12 : 300;
-    if (list.scrollLeft >= max - 4) {
-      list.scrollTo({ left: 0, behavior: 'smooth' });
-    } else {
-      list.scrollBy({ left: step, behavior: 'smooth' });
+    if (!list) { recentRaf = null; return; }
+    if (!document.hidden && !recentDragging &&
+        Date.now() >= recentPausedUntil) {
+      var r = list.getBoundingClientRect();
+      if (r.bottom >= 0 && r.top <= window.innerHeight &&
+          list.scrollWidth > list.clientWidth + 4) {
+        if (recentSetW <= 0) {
+          /* Section sempat hidden saat start — ukur ulang begitu terlihat */
+          var cs = list.querySelectorAll('.recent-card');
+          recentSetW = (cs.length > 1)
+            ? cs[Math.floor(cs.length / 2)].offsetLeft - cs[0].offsetLeft
+            : 0;
+        }
+        var dt = Math.min(50, ts - (recentLast || ts));
+        var next = list.scrollLeft + dt * 0.05;
+        if (recentSetW > 0 && next >= recentSetW) next -= recentSetW;
+        list.scrollLeft = next;
+      }
     }
+    recentLast = ts;
+    recentRaf = requestAnimationFrame(recentTick);
   }
   function startRecentAuto() {
     var list = document.getElementById('recent-list');
     if (!list) return;
-    if (recentTimer) clearInterval(recentTimer);
-    recentTimer = setInterval(recentStep, 3500);
+    /* Lebar satu set kartu (jarak kartu pertama ke kartu pertama
+       set ganda) — titik putar marquee yang mulus. */
+    var cards = list.querySelectorAll('.recent-card');
+    recentSetW = (cards.length > 1)
+      ? cards[Math.floor(cards.length / 2)].offsetLeft - cards[0].offsetLeft
+      : 0;
+    if (recentRaf) return; /* loop sudah jalan */
+    recentLast = 0;
+    recentRaf = requestAnimationFrame(recentTick);
     if (recentAutoWired) return;
     recentAutoWired = true;
+    /* Jeda 6 detik setelah disentuh / scroll manual */
     ['pointerdown', 'wheel', 'touchstart'].forEach(function (ev) {
       list.addEventListener(ev, function () {
         recentPausedUntil = Date.now() + 6000;
       }, { passive: true });
     });
+    /* Geser pakai mouse: tahan + seret */
+    var dragX = 0, dragScroll = 0;
+    list.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      recentDragging = true;
+      dragX = e.clientX;
+      dragScroll = list.scrollLeft;
+      list.classList.add('dragging');
+      list.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    list.addEventListener('pointermove', function (e) {
+      if (!recentDragging || e.pointerType !== 'mouse') return;
+      list.scrollLeft = dragScroll - (e.clientX - dragX);
+    });
+    function endDrag() {
+      if (!recentDragging) return;
+      recentDragging = false;
+      list.classList.remove('dragging');
+      recentPausedUntil = Date.now() + 6000;
+    }
+    list.addEventListener('pointerup', endDrag);
+    list.addEventListener('pointercancel', endDrag);
   }
 
   /* ---- Halaman produk (netflix, muse-ai) ---- */
