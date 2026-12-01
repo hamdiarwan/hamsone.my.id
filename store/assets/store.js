@@ -215,7 +215,7 @@
        menjawab, tombol mengikuti aturan kode saja (checkout tetap
        tidak bisa lolos karena backend menolak ordernya). */
     var supplierDown = false;
-    var supplierNote = $('#supplier-note');
+    var supplierNote = $('#reff-note');
     function syncReff() {
       if (!noteInput) return;
       var upper = noteInput.value.toUpperCase();
