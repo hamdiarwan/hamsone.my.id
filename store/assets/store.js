@@ -195,6 +195,56 @@
     });
   }
 
+  /* ---- Social proof: "Baru saja dibeli" (beranda) ----
+     Kartu di-render dari /api/recent-orders (pembelian asli saja,
+     nama sudah disamarkan di backend). Section ber-hidden sampai
+     fetch pertama berhasil dan orders tidak kosong; fetch gagal
+     atau orders kosong = section tetap hidden. */
+  function relTime(ts) {
+    var diff = Math.max(0, Math.floor(Date.now() / 1000) - (ts || 0));
+    if (diff < 5 * 60) return 'baru saja';
+    if (diff < 60 * 60) return Math.floor(diff / 60) + ' menit lalu';
+    if (diff < 24 * 3600) return Math.floor(diff / 3600) + ' jam lalu';
+    if (diff < 48 * 3600) return 'kemarin';
+    return Math.floor(diff / (24 * 3600)) + ' hari lalu';
+  }
+
+  var recentAnimated = false;
+  function fetchRecent() {
+    var list = document.getElementById('recent-list');
+    if (!list) return;
+    api('/api/recent-orders').then(function (data) {
+      var orders = (data && data.orders) || [];
+      if (!orders.length) return; /* tetap hidden */
+      list.innerHTML = orders.map(function (o) {
+        var initial = (o.name || '?').charAt(0).toUpperCase();
+        return '<article class="recent-card' + (recentAnimated ? ' in' : '') + '">' +
+          '<span class="recent-ava" aria-hidden="true">' + esc(initial) + '</span>' +
+          '<div><b>' + esc(o.name) + '</b> <span class="recent-verified">✓ Terverifikasi</span>' +
+          '<div class="muted" style="font-size:.9rem">membeli ' + esc(o.product) + ' ×' + Number(o.qty || 1) + '</div>' +
+          '<div class="recent-time">' + esc(relTime(o.created_at)) + '</div></div></article>';
+      }).join('');
+      var section = document.getElementById('recent');
+      if (section) section.hidden = false;
+      if (recentAnimated) return; /* re-fetch: render ulang tanpa animasi */
+      recentAnimated = true;
+      var cards = $$('.recent-card', list);
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            var idx = cards.indexOf(entry.target);
+            setTimeout(function () { entry.target.classList.add('in'); }, idx * 90);
+            io.unobserve(entry.target);
+          });
+        }, { threshold: 0.2 });
+        cards.forEach(function (c) { io.observe(c); });
+      } else {
+        cards.forEach(function (c) { c.classList.add('in'); });
+      }
+    }).catch(function () { /* gagal: section tetap hidden */ });
+  }
+
   /* ---- Halaman produk (netflix, muse-ai) ---- */
   function initProductPage(productId) {
     var qtyInput = $('.qty input');
@@ -806,6 +856,11 @@
 
   /* ---- Init ---- */
   initStock();
+  if (document.getElementById('recent-list')) {
+    fetchRecent();
+    /* Re-fetch diam-diam tiap 5 menit; render ulang tanpa animasi. */
+    setInterval(fetchRecent, 5 * 60 * 1000);
+  }
   var page = document.body.getAttribute('data-page');
   if (page === 'product-netflix') initProductPage('netflix');
   if (page === 'product-reff') initProductPage('muse-reff');
