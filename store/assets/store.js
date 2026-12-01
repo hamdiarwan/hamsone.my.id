@@ -250,12 +250,15 @@
 
   /* ---- Marquee halus + geser mouse "Baru saja dibeli" ----
      Kartu digandakan sekali saat render agar putarannya mulus tanpa
-     lompat saat balik ke awal. Gerak kontinu ±50px/detik via
-     requestAnimationFrame; jeda 6 detik setelah disentuh/diseret,
-     dan diam kalau section tidak terlihat atau tab tidak aktif.
-     Mouse bisa menyeret baris (tanpa menyeleksi teks); sentuhan
-     tetap pakai swipe bawaan. */
-  var recentRaf = null;
+     lompat saat balik ke awal. Gerak kontinu ±50px/detik; jeda 6 detik
+     setelah disentuh/diseret, dan diam kalau section tidak terlihat
+     atau tab tidak aktif. Mouse bisa menyeret baris (tanpa menyeleksi
+     teks); sentuhan tetap pakai swipe bawaan.
+     Penggeraknya setInterval (bukan requestAnimationFrame): rAF
+     di-throttle browser sampai nyaris berhenti di beberapa kondisi,
+     sementara interval tetap jalan (min. 1Hz) — dengan dt dari jam
+     dinding, kecepatannya tetap ±50px/detik di semua kondisi. */
+  var recentTimer = null;
   var recentLastMs = 0;
   var recentSetW = 0;
   var recentPausedUntil = 0;
@@ -263,11 +266,10 @@
   var recentDragging = false;
   function recentTick() {
     var list = document.getElementById('recent-list');
-    if (!list) { recentRaf = null; return; }
+    if (!list) { if (recentTimer) { clearInterval(recentTimer); recentTimer = null; } return; }
     var now = Date.now();
     if (document.hidden || recentDragging || now < recentPausedUntil) {
       recentLastMs = now; /* jangan menumpuk dt selama jeda */
-      recentRaf = requestAnimationFrame(recentTick);
       return;
     }
     var r = list.getBoundingClientRect();
@@ -280,17 +282,14 @@
           ? cs[Math.floor(cs.length / 2)].offsetLeft - cs[0].offsetLeft
           : 0;
       }
-      /* dt dari JAM DINDING (Date.now), bukan timestamp rAF: kalau
-         browser men-throttle frame, timestamp rAF ikut melambat
-         (di browser tes cuma maju ~40ms per detik) sementara jam
-         dinding tetap jalan — jadi kecepatannya tetap ±50px/detik. */
+      /* dt dari JAM DINDING (Date.now): kecepatan berbasis waktu
+         nyata, bukan jumlah frame. */
       var dt = Math.min(1000, now - (recentLastMs || now));
       var next = list.scrollLeft + dt * 0.05;
       if (recentSetW > 0) next %= recentSetW;
       list.scrollLeft = next;
     }
     recentLastMs = now;
-    recentRaf = requestAnimationFrame(recentTick);
   }
   function startRecentAuto() {
     var list = document.getElementById('recent-list');
@@ -301,9 +300,9 @@
     recentSetW = (cards.length > 1)
       ? cards[Math.floor(cards.length / 2)].offsetLeft - cards[0].offsetLeft
       : 0;
-    if (recentRaf) return; /* loop sudah jalan */
+    if (recentTimer) return; /* loop sudah jalan */
     recentLastMs = 0;
-    recentRaf = requestAnimationFrame(recentTick);
+    recentTimer = setInterval(recentTick, 25);
     if (recentAutoWired) return;
     recentAutoWired = true;
     /* Jeda 6 detik setelah disentuh / scroll manual */
