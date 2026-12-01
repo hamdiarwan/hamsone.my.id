@@ -176,6 +176,18 @@
     api('/api/products').then(function (data) {
       var byId = {};
       (data.products || []).forEach(function (p) { byId[p.id] = p; });
+      /* Jumlah terjual (sold_count dari /api/products): elemen
+         [data-sold-for] hidden di HTML; hanya tampil bila API
+         mengirim sold_count > 0. API lama / nilai 0 = tetap
+         hidden, tanpa placeholder rusak. Angka dari API, bukan
+         hardcode. */
+      $$('[data-sold-for]').forEach(function (el) {
+        var p = byId[el.getAttribute('data-sold-for')];
+        var n = p ? p.sold_count : null;
+        if (typeof n !== 'number' || n <= 0) return;
+        el.textContent = Math.floor(n).toLocaleString('id-ID') + ' terjual';
+        el.hidden = false;
+      });
       badges.forEach(function (el) {
         var p = byId[el.getAttribute('data-stock-for')];
         if (!p) return;
