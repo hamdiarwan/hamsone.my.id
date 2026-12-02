@@ -10,7 +10,7 @@
   var PRODUCTS = {
     netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
-    'muse-acc': { name: 'Akun Muse AI + 31B', unit: 'akun', price: 50000, max: 10 }
+    'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 }
   };
   /* Kode referral Muse AI: selalu tepat 6 huruf/angka kapital
      (keputusan user 1 Des 2026 — link tidak lagi diterima). Satu
@@ -647,7 +647,7 @@
         }
         if (productId === 'muse-acc' && found.supplier_available === false) {
           submitBtn.disabled = true;
-          errBox.textContent = 'Pembelian Akun Muse AI ditutup sementara, coba lagi nanti.';
+          errBox.textContent = 'Pembelian Muse ACC + 31B ditutup sementara, coba lagi nanti.';
           errBox.classList.add('on');
         }
       }
@@ -932,7 +932,7 @@
         if (p.product === 'muse-acc' && Array.isArray(p.accounts) && p.accounts.length) {
           var accCards = p.accounts.map(function (a, i) {
             if (!a || typeof a !== 'object') return '';
-            var title = 'Akun Muse AI + 31B' + (p.accounts.length > 1 ? ' #' + (i + 1) : '');
+            var title = 'Muse ACC + 31B' + (p.accounts.length > 1 ? ' #' + (i + 1) : '');
             var rows = '';
             if (a.email) {
               rows += '<div class="copy"><div><small>Email</small><code>' + esc(a.email) + '</code></div>' +

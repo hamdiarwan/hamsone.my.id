@@ -85,7 +85,7 @@
   }
   function orderProduct(p) {
     if (p.product_id === "netflix") return "Netflix 4K × " + p.qty;
-    if (p.product_id === "muse-acc") return "Akun Muse AI + 31B × " + p.qty;
+    if (p.product_id === "muse-acc") return "Muse ACC + 31B × " + p.qty;
     return "Reff Muse AI × " + p.qty;
   }
   function orderBuyer(p) {
