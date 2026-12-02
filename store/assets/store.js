@@ -9,7 +9,8 @@
 
   var PRODUCTS = {
     netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 999 },
-    'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 }
+    'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
+    'muse-acc': { name: 'Akun Muse AI + 31B', unit: 'akun', price: 50000, max: 10 }
   };
   /* Kode referral Muse AI: selalu tepat 6 huruf/angka kapital
      (keputusan user 1 Des 2026 — link tidak lagi diterima). Satu
@@ -131,6 +132,14 @@
     return (PRODUCTS[id] && PRODUCTS[id].name) || id;
   }
 
+  /* Halaman produk per product_id (dipakai link "Ganti pesanan" /
+     "Pesan lagi" di pembayaran, sukses, dan cek pesanan). */
+  function productPage(id) {
+    if (id === 'netflix') return 'netflix';
+    if (id === 'muse-acc') return 'muse-acc';
+    return 'muse-ai';
+  }
+
   /* Voucher pada respons order: backend mengirim field voucher
      (objek {code, discount_pct, discount_amount}) atau field datar
      voucher_code / discount_amount. Dua bentuk ditangani supaya
@@ -199,6 +208,19 @@
             el.className = 'badge bad';
             el.textContent = 'Stok habis';
           }
+        } else if (p.id === 'muse-acc') {
+          /* available_real null = stok belum diketahui (fail-open:
+             anggap tersedia, backend jadi backstop). */
+          if (typeof p.available_real === 'number' && p.available_real === 0) {
+            el.className = 'badge bad';
+            el.textContent = 'Stok habis';
+          } else if (typeof p.available_real === 'number' && p.available_real > 0) {
+            el.className = 'badge ok';
+            el.textContent = 'Stok ' + p.available_real + ' akun';
+          } else {
+            el.className = 'badge ok';
+            el.textContent = 'Tersedia';
+          }
         } else {
           el.className = 'badge ok';
           el.textContent = 'Tersedia';
@@ -216,6 +238,17 @@
         } else if (p.id === 'netflix') {
           /* Stok dikonfirmasi tersedia: aktifkan tombol yang sejak
              first paint nonaktif. */
+          btn.classList.remove('is-disabled');
+          btn.removeAttribute('aria-disabled');
+        } else if (p.id === 'muse-acc' && p.available_real === 0) {
+          /* Reff sengaja tidak masuk sini: available_real 0 dari API
+             untuk reff BUKAN stok habis. */
+          btn.classList.add('is-disabled');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.textContent = 'Stok habis';
+          var accNote = $('#stock-note');
+          if (accNote) accNote.hidden = false;
+        } else if (p.id === 'muse-acc') {
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
         }
@@ -374,7 +407,7 @@
     list.addEventListener('pointercancel', endDrag);
   }
 
-  /* ---- Halaman produk (netflix, muse-ai) ---- */
+  /* ---- Halaman produk (netflix, muse-ai, muse-acc) ---- */
   function initProductPage(productId) {
     var qtyInput = $('.qty input');
     var link = $('#buy-link');
@@ -382,8 +415,9 @@
     var noteInput = $('#reff-code');
     var reffHint = $('#reff-hint');
     var stockHint = $('#stock-hint');
-    /* Batas qty efektif: default = PRODUCTS.max; untuk Netflix
-       dipersempit ke stok tersedia setelah /api/products menjawab. */
+    /* Batas qty efektif: default = PRODUCTS.max; untuk Netflix dan
+       Akun Muse AI dipersempit ke stok tersedia setelah
+       /api/products menjawab. */
     var effectiveMax = PRODUCTS[productId].max;
     /* Reff: tombol "Lanjut ke pembayaran" tidak bisa diklik sebelum
        kode referral valid (tepat 6 huruf/angka). Pola .is-disabled
@@ -394,7 +428,7 @@
        menjawab, tombol mengikuti aturan kode saja (checkout tetap
        tidak bisa lolos karena backend menolak ordernya). */
     var supplierDown = false;
-    var supplierNote = $('#reff-note');
+    var supplierNote = productId === 'muse-acc' ? $('#acc-note') : $('#reff-note');
     function syncReff() {
       if (!noteInput) return;
       var upper = noteInput.value.toUpperCase();
@@ -423,38 +457,53 @@
       if (noteInput && noteInput.value.trim()) href += '&note=' + encodeURIComponent(noteInput.value.trim());
       link.setAttribute('href', href);
       syncReff();
+      /* Tanpa #reff-code (muse-acc): syncReff() langsung kembali,
+         jadi supplierDown tetap harus menonaktifkan tombol di sini. */
+      if (!noteInput && supplierDown) {
+        link.classList.add('is-disabled');
+        link.setAttribute('aria-disabled', 'true');
+      }
     }
     qtyInput.addEventListener('input', sync);
     $$('.qty button').forEach(function (b) { b.addEventListener('click', function () { setTimeout(sync, 0); }); });
     if (noteInput) noteInput.addEventListener('input', sync);
     sync();
-    /* B2: batasi qty Netflix ke stok tersedia (available_real dari API).
-       Reff tidak punya batas stok, jadi tidak di-clamp. */
-    if (productId === 'netflix') {
+    /* B2: batasi qty ke stok tersedia (available_real dari API).
+       Berlaku untuk Netflix dan Akun Muse AI. Reff tidak punya
+       batas stok, jadi tidak di-clamp. */
+    if (productId === 'netflix' || productId === 'muse-acc') {
       api('/api/products').then(function (data) {
         var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
         if (!found || typeof found.available_real !== 'number') return;
         effectiveMax = Math.max(1, Math.min(PRODUCTS[productId].max, found.available_real));
         qtyInput.max = effectiveMax;
         if (parseInt(qtyInput.value, 10) > effectiveMax) qtyInput.value = effectiveMax;
-        if (stockHint && found.available_real > 0 && found.available_real < 5) {
-          stockHint.textContent = 'Stok tersisa ' + found.available_real + ' profile';
+        if (found.available_real === 0) {
+          link.classList.add('is-disabled');
+          link.setAttribute('aria-disabled', 'true');
+          var stockNote = $('#stock-note') || $('#acc-note');
+          if (stockNote) stockNote.hidden = false;
+          var badge = $('[data-stock-for="' + productId + '"]');
+          if (badge) { badge.className = 'badge bad'; badge.textContent = 'Stok habis'; }
+        } else if (stockHint && found.available_real > 0 && found.available_real < 5) {
+          stockHint.textContent = 'Stok tersisa ' + found.available_real + (productId === 'netflix' ? ' profile' : ' akun');
           stockHint.hidden = false;
         }
         sync();
       }).catch(function () { /* API gagal: tetap pakai batas default (max 5). */ });
     }
-    /* Supplier guard: bila Sondev down, tutup pembelian reff di
-       halaman ini (pemberitahuan + tombol nonaktif + badge
-       Maintenance). Bila API gagal, fail-open: tombol mengikuti
-       aturan kode saja, backend tetap menolak ordernya. */
-    if (productId === 'muse-reff') {
+    /* Guard penutupan sementara: bila API menandai produk ditutup,
+       tampilkan pemberitahuan + tombol nonaktif + badge Maintenance.
+       Berlaku untuk reff dan Akun Muse AI. Bila API gagal,
+       fail-open: tombol mengikuti aturan biasa, backend tetap
+       menolak ordernya. */
+    if (productId === 'muse-reff' || productId === 'muse-acc') {
       api('/api/products').then(function (data) {
         var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
         if (!found || found.supplier_available !== false) return;
         supplierDown = true;
         if (supplierNote) supplierNote.hidden = false;
-        var badge = $('[data-stock-for="muse-reff"]');
+        var badge = $('[data-stock-for="' + productId + '"]');
         if (badge) { badge.className = 'badge warn'; badge.textContent = 'Maintenance'; }
         sync();
       }).catch(function () { /* API gagal: fail-open, lihat di atas. */ });
@@ -519,7 +568,7 @@
       summaryBox.innerHTML =
         '<div class="row" style="gap:14px">' + ico + '<div><b>' + esc(product.name) + '</b>' +
         '<div class="dim" style="font-size:.84rem">' + qty + ' ' + product.unit +
-        (productId === 'netflix' ? ' · Garansi 25–30 hari' : '') + '</div></div></div>' +
+        (productId === 'netflix' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : '') + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
         (voucher ? '<div class="kv"><span>Diskon voucher (' + esc(voucher.code) + ')</span><span>−' + rp(discount) + '</span></div>' : '') +
@@ -587,6 +636,18 @@
           /* Tampilkan pesan tanpa scroll (showErr men-scroll; ini
              saat halaman baru dimuat, jadi jangan tarik pembeli). */
           errBox.textContent = 'Pembelian Reff Muse AI ditutup sementara, coba lagi nanti.';
+          errBox.classList.add('on');
+        }
+        /* Guard Akun Muse AI: stok habis (available_real 0) atau
+           pembelian ditutup sementara — tombol Bayar nonaktif. */
+        if (productId === 'muse-acc' && found.available_real === 0) {
+          submitBtn.disabled = true;
+          errBox.textContent = 'Stok produk ini sedang habis. Coba lagi nanti atau hubungi admin.';
+          errBox.classList.add('on');
+        }
+        if (productId === 'muse-acc' && found.supplier_available === false) {
+          submitBtn.disabled = true;
+          errBox.textContent = 'Pembelian Akun Muse AI ditutup sementara, coba lagi nanti.';
           errBox.classList.add('on');
         }
       }
@@ -684,7 +745,7 @@
         /* B2: "Ganti pesanan" kembali ke halaman PRODUK (bukan checkout
            dengan qty yang sama) supaya qty bisa diturunkan saat stok
            kurang, bukan loop gagal yang sama. */
-        '<div class="row between wrapf"><a class="btn btn-ghost" href="' + (order.product_id === 'netflix' ? 'netflix' : 'muse-ai') + '">Ganti pesanan</a>' +
+        '<div class="row between wrapf"><a class="btn btn-ghost" href="' + productPage(order.product_id) + '">Ganti pesanan</a>' +
         '<button class="btn btn-primary" id="pay-check">Saya sudah bayar</button></div>' +
         '<div class="err" id="pay-error" style="margin-top:16px"></div>' +
         '</div>' +
@@ -707,7 +768,7 @@
       stopTimers();
       box.innerHTML = '<div class="card pad-lg center"><div class="state-ico bad">✕</div><h3>Waktu pembayaran habis</h3>' +
         '<p class="muted" style="margin:8px auto 18px;max-width:380px">Pesanan <span class="mono">' + esc(order.reference) + '</span> dibatalkan otomatis. Silakan buat pesanan baru.</p>' +
-        '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix' : 'muse-ai') + '">Pesan lagi</a></div>';
+        '<a class="btn btn-primary btn-sm" href="' + productPage(order.product_id) + '">Pesan lagi</a></div>';
     }
 
     function startTimers() {
@@ -868,6 +929,33 @@
         : '';
       var deliveries = (order.deliveries || []).map(function (d) {
         var p = d.payload || {};
+        if (p.product === 'muse-acc' && Array.isArray(p.accounts) && p.accounts.length) {
+          var accCards = p.accounts.map(function (a, i) {
+            if (!a || typeof a !== 'object') return '';
+            var title = 'Akun Muse AI + 31B' + (p.accounts.length > 1 ? ' #' + (i + 1) : '');
+            var rows = '';
+            if (a.email) {
+              rows += '<div class="copy"><div><small>Email</small><code>' + esc(a.email) + '</code></div>' +
+                '<button class="btn btn-ghost btn-sm" data-copy="' + esc(a.email) + '">Salin</button></div>';
+            }
+            if (a.mailbox) {
+              rows += '<div class="copy" style="margin-top:10px"><div><small>Link mailbox (kode OTP)</small><code>' + esc(a.mailbox) + '</code></div>' +
+                '<button class="btn btn-ghost btn-sm" data-copy="' + esc(a.mailbox) + '">Salin link</button></div>' +
+                '<p style="margin-top:10px"><a href="' + esc(a.mailbox) + '" target="_blank" rel="noopener">Buka mailbox →</a></p>';
+            }
+            if (a.link) {
+              rows += '<p style="margin-top:10px"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">Buka link →</a></p>';
+            }
+            if (a.raw) {
+              rows += '<div class="copy" style="margin-top:10px"><div><code>' + esc(a.raw) + '</code></div>' +
+                '<button class="btn btn-ghost btn-sm" data-copy="' + esc(a.raw) + '">Salin</button></div>';
+            }
+            return '<div class="card pad-lg" style="text-align:left"><h3>' + title + '</h3>' +
+              '<div class="divider"></div>' + rows + '</div>';
+          }).join('');
+          return accCards +
+            '<div class="note" style="margin-top:16px"><span><b>Cara login:</b> buka link mailbox → salin kode OTP → login di aplikasi Muse pakai email di atas. Garansi 12 jam sejak pengiriman — klaim via WhatsApp admin bila akun bermasalah.</span></div>';
+        }
         if (p.message) return '<div class="delivery-msg">' + esc(p.message) + '</div>';
         if (p.product === 'muse-reff') {
           return '<div class="card pad-lg" style="text-align:left"><h3>Reff Muse AI × ' + esc(p.qty || order.qty) + '</h3>' +
@@ -930,7 +1018,7 @@
       } else if (order.status === 'paid') {
         action = '<a class="btn btn-primary btn-sm" href="sukses?ref=' + esc(order.reference) + '">Lihat detail akun</a>';
       } else if (order.status === 'expired' || order.status === 'cancelled') {
-        action = '<a class="btn btn-primary btn-sm" href="' + (order.product_id === 'netflix' ? 'netflix' : 'muse-ai') + '">Pesan lagi</a>';
+        action = '<a class="btn btn-primary btn-sm" href="' + productPage(order.product_id) + '">Pesan lagi</a>';
       } else {
         action = '<a class="btn btn-ghost btn-sm" href="' + WA_ADMIN + '">Hubungi admin</a>';
       }
@@ -1066,6 +1154,7 @@
   var page = document.body.getAttribute('data-page');
   if (page === 'product-netflix') initProductPage('netflix');
   if (page === 'product-reff') initProductPage('muse-reff');
+  if (page === 'product-acc') initProductPage('muse-acc');
   if (page === 'checkout') initCheckout();
   if (page === 'payment') initPayment();
   if (page === 'success') initSuccess();

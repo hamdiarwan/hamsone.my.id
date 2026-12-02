@@ -85,6 +85,7 @@
   }
   function orderProduct(p) {
     if (p.product_id === "netflix") return "Netflix 4K × " + p.qty;
+    if (p.product_id === "muse-acc") return "Akun Muse AI + 31B × " + p.qty;
     return "Reff Muse AI × " + p.qty;
   }
   function orderBuyer(p) {
@@ -356,6 +357,31 @@
           extra = '<div class="divider"></div><div class="kv"><span>Kode referral</span><span class="mono" style="font-size:.8rem">' + esc(referral) + "</span></div>"
             + '<div class="kv"><span>Status reff</span><span>' + reffStatus + "</span></div>"
             + (sondevText ? '<div class="kv"><span>Order Sondev</span><span class="mono" style="font-size:.8rem">' + esc(sondevText) + "</span></div>" : "");
+        } else if (o.product_id === "muse-acc") {
+          // Akun Muse AI: tiap akun tampilkan email + link mailbox
+          // (bisa diklik); status + order Sondev mengikuti pola reff.
+          var accounts = Array.isArray(d.accounts) ? d.accounts : [];
+          var accStatus = d.supplier_status || "";
+          var accSondev = Array.isArray(d.sondev_orders) ? d.sondev_orders : [];
+          var accSondevText = accSondev.map(function (x) {
+            if (x == null) return "";
+            if (typeof x === "object") return x.order_id || x.id || x.reference || JSON.stringify(x);
+            return String(x);
+          }).filter(Boolean).join(", ");
+          var accRows = accounts.map(function (a, i) {
+            if (!a || typeof a !== "object") return "";
+            var n = accounts.length > 1 ? " #" + (i + 1) : "";
+            var parts = "";
+            if (a.email) parts += '<div class="kv"><span>Email' + n + '</span><span class="mono" style="font-size:.8rem">' + esc(a.email) + "</span></div>";
+            if (a.mailbox) parts += '<div class="kv"><span>Mailbox' + n + '</span><span class="mono" style="font-size:.8rem"><a href="' + esc(a.mailbox) + '" target="_blank" rel="noopener">' + esc(a.mailbox) + "</a></span></div>";
+            if (a.link) parts += '<div class="kv"><span>Link' + n + '</span><span class="mono" style="font-size:.8rem"><a href="' + esc(a.link) + '" target="_blank" rel="noopener">' + esc(a.link) + "</a></span></div>";
+            if (a.raw) parts += '<div class="kv"><span>Data' + n + '</span><span class="mono" style="font-size:.8rem">' + esc(a.raw) + "</span></div>";
+            return parts;
+          }).join("");
+          extra = '<div class="divider"></div>' + accRows
+            + (accStatus ? '<div class="kv"><span>Status akun</span><span>' + esc(accStatus) + "</span></div>" : "")
+            + (accSondevText ? '<div class="kv"><span>Order Sondev</span><span class="mono" style="font-size:.8rem">' + esc(accSondevText) + "</span></div>" : "")
+            + (d.message ? '<div class="divider"></div><p style="font-size:.88rem;white-space:pre-wrap">' + esc(d.message) + "</p>" : "");
         }
         card.innerHTML = '<div class="row between"><h3>Detail pesanan</h3>' + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</div>"
           + '<p class="mono muted" style="font-size:.84rem;margin-top:4px">' + esc(o.reference) + "</p><div class=\"divider\"></div>"
