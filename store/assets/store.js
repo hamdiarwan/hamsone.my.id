@@ -185,6 +185,23 @@
     api('/api/products').then(function (data) {
       var byId = {};
       (data.products || []).forEach(function (p) { byId[p.id] = p; });
+      /* Harga (price dari /api/products): elemen [data-price-for]
+         diisi harga live supaya harga yang diubah dari admin langsung
+         tampil di kartu produk & halaman produk, bukan cuma di
+         checkout. Hardcode di HTML hanya fallback sebelum JS jalan
+         atau saat API gagal. Sekalian sinkronkan PRODUCTS supaya
+         hitungan JS lain pakai harga live. */
+      $$('[data-price-for]').forEach(function (el) {
+        var p = byId[el.getAttribute('data-price-for')];
+        if (!p || typeof p.price !== 'number') return;
+        if (PRODUCTS[p.id]) PRODUCTS[p.id].price = p.price;
+        var small = el.querySelector('small');
+        if (small) {
+          el.innerHTML = rp(p.price) + ' <small>/ ' + (PRODUCTS[p.id] ? PRODUCTS[p.id].unit : '') + '</small>';
+        } else {
+          el.textContent = rp(p.price);
+        }
+      });
       /* Jumlah terjual (sold_count dari /api/products): elemen
          [data-sold-for] hidden di HTML; hanya tampil bila API
          mengirim sold_count > 0. API lama / nilai 0 = tetap
