@@ -242,6 +242,16 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.9rem;min-width:640px}
 .bar{height:8px;border-radius:99px;background:var(--surface-3);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .bar.low i{background:var(--bad)}
+/* laporan: grafik batang pemasukan harian (CSS murni, tanpa CDN) */
+.rpt-chart{display:flex;align-items:flex-end;gap:8px;min-height:190px;padding:26px 2px 0;overflow-x:auto}
+.rpt-col{flex:1 0 30px;min-width:30px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+.rpt-val{font-size:.68rem;font-weight:700;white-space:nowrap;color:var(--text)}
+.rpt-bar{width:100%;max-width:36px;background:var(--accent);border-radius:6px 6px 2px 2px;min-height:3px}
+.rpt-bar.zero{background:var(--surface-3)}
+.rpt-date{font-size:.68rem;color:var(--dim);white-space:nowrap}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap}
+.seg .btn.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.tbl tfoot td{font-weight:800;border-top:1px solid var(--line)}
 .switch{position:relative;width:44px;height:26px;flex:none}
 .switch input{position:absolute;opacity:0;inset:0;cursor:pointer;z-index:1}
 .switch i{position:absolute;inset:0;border-radius:99px;background:var(--surface-3);border:1px solid var(--line-2);transition:.15s}

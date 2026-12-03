@@ -518,4 +518,141 @@
     }
     loadVouchers();
   }
+
+  // ---- Halaman produk (ubah harga) ----
+  var productsBody = $("#products-table-body");
+  if (productsBody) {
+    var allProducts = [];
+    var stockLabel = function (p) {
+      if (p.kind === "reff") return '<span class="badge ok">Tersedia</span>';
+      var n = (typeof p.available_real === "number") ? p.available_real : 0;
+      var unit = p.kind === "account" ? " akun" : " profile";
+      if (n <= 0) return '<span class="badge bad">Habis</span>';
+      var cls = (p.id === "netflix" && n <= 3) ? "warn" : "ok";
+      return '<span class="badge ' + cls + '">' + n + unit + "</span>";
+    };
+    var renderProducts = function () {
+      productsBody.innerHTML = allProducts.map(function (p) {
+        return "<tr><td><b>" + esc(p.name) + '</b><div class="dim" style="font-size:.8rem">' + esc(p.id) + "</div></td>"
+          + "<td><b>" + rp(p.price) + "</b></td>"
+          + "<td>" + (p.sold_count || 0) + "</td><td>" + stockLabel(p) + "</td>"
+          + '<td><div class="row" style="gap:8px"><input class="input mono" type="text" inputmode="numeric" value="' + p.price + '" data-price-input="' + esc(p.id) + '" style="width:130px" autocomplete="off"><button class="btn btn-primary btn-sm" data-save-price="' + esc(p.id) + '" type="button">Simpan</button></div></td></tr>';
+      }).join("") || '<tr><td colspan="5" class="muted">Belum ada produk.</td></tr>';
+    };
+    var loadProducts = function () {
+      productsBody.innerHTML = '<tr><td colspan="5" class="muted">Memuat…</td></tr>';
+      return api("/api/products").then(function (d) {
+        allProducts = d.products || [];
+        renderProducts();
+      }).catch(function () {
+        productsBody.innerHTML = '<tr><td colspan="5" class="muted">' + loadErrorHtml("Gagal memuat produk. Periksa koneksi lalu muat ulang.", "products") + "</td></tr>";
+      });
+    };
+    reloadHandlers["products"] = loadProducts;
+    productsBody.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-save-price]");
+      if (!btn) return;
+      var id = btn.getAttribute("data-save-price");
+      var input = productsBody.querySelector('[data-price-input="' + id + '"]');
+      var cur = null;
+      allProducts.forEach(function (p) { if (p.id === id) cur = p; });
+      if (!cur || !input) return;
+      var note = $("#products-note");
+      var showNote = function (t) { if (note) { note.style.display = ""; note.textContent = t; } };
+      // Angka saja: titik ribuan ("18.000") dan "Rp" ikut dibersihkan.
+      var val = parseInt(String(input.value).replace(/[^\d]/g, ""), 10);
+      if (!val || val < 100 || val > 10000000) {
+        showNote("Harga tidak valid: isi bilangan bulat Rp100–Rp10.000.000.");
+        return;
+      }
+      if (val === cur.price) { showNote("Harga tidak berubah."); return; }
+      if (!confirm("Ubah harga " + cur.name + " dari " + rp(cur.price) + " menjadi " + rp(val) + "? Harga baru hanya berlaku untuk pesanan baru.")) return;
+      btn.disabled = true; btn.textContent = "Menyimpan…";
+      api("/api/admin/products/" + encodeURIComponent(id), { method: "PATCH", body: { price: val } })
+        .then(function (d) {
+          showNote("Harga " + d.name + " diubah: " + rp(d.old_price) + " → " + rp(d.price) + ". Berlaku langsung di web & bot.");
+          return loadProducts();
+        })
+        .catch(function (err) { showNote("Gagal: " + err.message); })
+        .finally(function () { btn.disabled = false; btn.textContent = "Simpan"; });
+    });
+    loadProducts();
+  }
+
+  // ---- Halaman laporan (pemasukan harian) ----
+  var reportChart = $("#report-chart");
+  if (reportChart) {
+    var reportDays = 14;
+    var rpShort = function (n) {
+      n = Number(n) || 0;
+      if (n >= 999500) {
+        var v = n / 1000000;
+        var r = v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
+        return "Rp" + String(r).replace(".", ",") + "jt";
+      }
+      if (n >= 1000) return "Rp" + Math.round(n / 1000) + "rb";
+      return "Rp" + n;
+    };
+    var fmtDayShort = function (iso) {
+      var parts = iso.split("-");
+      var d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
+      return d.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+    };
+    var fmtDayLong = function (iso) {
+      var parts = iso.split("-");
+      var d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
+      return d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    };
+    var loadReport = function () {
+      reportChart.innerHTML = '<p class="muted">Memuat…</p>';
+      var tb = $("#report-table-body");
+      if (tb) tb.innerHTML = '<tr><td colspan="3" class="muted">Memuat…</td></tr>';
+      var pb = $("#report-products-body");
+      if (pb) pb.innerHTML = '<tr><td colspan="3" class="muted">Memuat…</td></tr>';
+      return api("/api/admin/report?days=" + reportDays).then(function (r) {
+        var days = r.per_day || [];
+        var max = 0;
+        days.forEach(function (d) { if (d.revenue > max) max = d.revenue; });
+        reportChart.innerHTML = days.map(function (d) {
+          var h = d.revenue === 0 ? 3 : Math.max(8, Math.round(d.revenue / max * 140));
+          var tip = fmtDayLong(d.date) + " · " + d.orders + " pesanan · " + rp(d.revenue);
+          return '<div class="rpt-col" title="' + esc(tip) + '">'
+            + '<div class="rpt-val">' + esc(rpShort(d.revenue)) + "</div>"
+            + '<div class="rpt-bar' + (d.revenue === 0 ? " zero" : "") + '" style="height:' + h + 'px"></div>'
+            + '<div class="rpt-date">' + esc(fmtDayShort(d.date)) + "</div></div>";
+        }).join("");
+        var setText = function (id, t) { var el = $(id); if (el) el.textContent = t; };
+        setText("#report-total-revenue", rp(r.total_revenue));
+        setText("#report-total-orders", r.total_orders);
+        setText("#report-avg", rp(Math.round((r.total_revenue || 0) / (r.days || 1))));
+        setText("#report-range-label", r.days + " hari terakhir");
+        setText("#report-foot-orders", r.total_orders);
+        setText("#report-foot-revenue", rp(r.total_revenue));
+        if (tb) {
+          tb.innerHTML = days.slice().reverse().map(function (d) {
+            return "<tr><td>" + esc(fmtDayLong(d.date)) + "</td><td>" + d.orders + "</td><td>" + rp(d.revenue) + "</td></tr>";
+          }).join("");
+        }
+        if (pb) {
+          var byp = r.by_product || [];
+          pb.innerHTML = byp.map(function (p) {
+            return "<tr><td><b>" + esc(p.name) + "</b></td><td>" + p.qty + "</td><td>" + rp(p.revenue) + "</td></tr>";
+          }).join("") || '<tr><td colspan="3" class="muted">Belum ada penjualan lunas di rentang ini.</td></tr>';
+        }
+      }).catch(function () {
+        reportChart.innerHTML = '<p class="muted">' + loadErrorHtml("Gagal memuat laporan. Periksa koneksi lalu muat ulang.", "report") + "</p>";
+        if (tb) tb.innerHTML = '<tr><td colspan="3" class="muted">Gagal memuat.</td></tr>';
+      });
+    };
+    reloadHandlers["report"] = loadReport;
+    $$("[data-report-days]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        $$("[data-report-days]").forEach(function (x) { x.classList.remove("on"); });
+        b.classList.add("on");
+        reportDays = parseInt(b.getAttribute("data-report-days"), 10) || 14;
+        loadReport();
+      });
+    });
+    loadReport();
+  }
 })();
