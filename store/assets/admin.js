@@ -504,6 +504,10 @@
         var pct = parseInt($("#voucher-pct").value, 10);
         var maxUses = parseInt($("#voucher-max-uses").value, 10);
         if (!maxUses || maxUses < 1) { showNote("Stok pemakaian harus bilangan bulat minimal 1."); return; }
+        /* Diskon di atas 50% = maks 1 pemakaian (aturan anti-abuse;
+           backend tetap penegak akhir — ini hanya supaya admin tidak
+           bingung kenapa server menolak). */
+        if (pct > 50 && maxUses !== 1) { showNote("Voucher diskon di atas 50% hanya boleh dipakai 1 kali — isi Stok pemakaian dengan 1."); return; }
         var btn = addForm.querySelector("button[type=submit]");
         btn.disabled = true; btn.textContent = "Menyimpan…";
         api("/api/admin/vouchers", { method: "POST", body: { code: code, discount_pct: pct, max_uses: maxUses } })
@@ -514,6 +518,16 @@
           })
           .catch(function (err) { showNote("Gagal: " + err.message); })
           .finally(function () { btn.disabled = false; btn.textContent = "Buat voucher"; });
+      });
+    }
+    /* Diskon di atas 50% = maks 1 pemakaian: begitu diskon dipilih
+       di atas 50%, isi Stok pemakaian otomatis dengan 1 supaya admin
+       tidak perlu menebak. Backend tetap yang menegakkan. */
+    var pctSelect = $("#voucher-pct");
+    var maxUsesInput = $("#voucher-max-uses");
+    if (pctSelect && maxUsesInput) {
+      pctSelect.addEventListener("change", function () {
+        if (parseInt(pctSelect.value, 10) > 50) maxUsesInput.value = "1";
       });
     }
     loadVouchers();

@@ -601,7 +601,9 @@
         (voucher ? '<div class="kv"><span>Diskon voucher (' + esc(voucher.code) + ')</span><span>−' + rp(discount) + '</span></div>' : '') +
         '<div class="kv"><span>Biaya layanan (QRIS ' + qrisRateLabel(total) + ')</span><span>' + rp(fee) + '</span></div>' +
         '<div class="kv total"><span>Total bayar</span><span>' + rp(total + fee) + '</span></div>';
-      submitBtn.textContent = 'Bayar ' + rp(total + fee) + ' →';
+      submitBtn.textContent = (total + fee === 0)
+        ? 'Klaim gratis →'
+        : 'Bayar ' + rp(total + fee) + ' →';
     }
     function applyVoucher() {
       if (!voucherInput || !voucherApplyBtn) return;
@@ -712,7 +714,13 @@
         /* Simpan email pembeli agar halaman pembayaran/sukses bisa
            meminta respons lengkap (?email=) dari backend. */
         setBuyerEmail(email);
-        location.href = 'pembayaran?ref=' + encodeURIComponent(data.order.reference);
+        if (data.order && data.order.status === 'paid') {
+          /* Order gratis (voucher 100%): sudah lunas tanpa gateway,
+             langsung ke halaman sukses — jangan ke pembayaran. */
+          location.href = 'sukses?ref=' + encodeURIComponent(data.order.reference);
+        } else {
+          location.href = 'pembayaran?ref=' + encodeURIComponent(data.order.reference);
+        }
       }).catch(function (err) {
         submitBtn.disabled = false;
         renderSummary();
