@@ -195,6 +195,16 @@
         var p = byId[el.getAttribute('data-price-for')];
         if (!p || typeof p.price !== 'number') return;
         if (PRODUCTS[p.id]) PRODUCTS[p.id].price = p.price;
+        /* Total di halaman produk: data-total menyimpan harga satuan
+           yang dipakai app.js (qty x data-total). Sinkronkan juga
+           supaya total ikut harga live, bukan hardcode lama. */
+        if (el.hasAttribute('data-total')) {
+          el.setAttribute('data-total', String(p.price));
+          var qtyInput = $('.qty input');
+          var q = qtyInput ? (parseInt(qtyInput.value, 10) || 1) : 1;
+          el.textContent = rp(q * p.price);
+          return;
+        }
         var small = el.querySelector('small');
         if (small) {
           el.innerHTML = rp(p.price) + ' <small>/ ' + (PRODUCTS[p.id] ? PRODUCTS[p.id].unit : '') + '</small>';
