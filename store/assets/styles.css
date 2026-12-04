@@ -99,6 +99,8 @@ h3{font-size:1.2rem;letter-spacing:-.02em}
 .trust span{display:inline-flex;align-items:center;gap:8px}
 .trust span::before{content:"✓";color:var(--accent);font-weight:800}
 .hero-art{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-content:center}
+.hero-art>*{min-width:0}
+.float .row{flex-wrap:wrap;gap:6px 12px}
 .float{position:relative;border-radius:var(--r-xl);padding:20px 22px;border:1px solid var(--line-2);box-shadow:var(--shadow);animation:bob 7s ease-in-out infinite}
 .float:nth-child(odd){transform:rotate(-1.2deg)}
 .float:nth-child(even){transform:rotate(1.2deg)}
@@ -112,7 +114,7 @@ h3{font-size:1.2rem;letter-spacing:-.02em}
 .float.g{background:linear-gradient(155deg,#1f2937,#111114 60%)}
 @keyframes bob{50%{translate:0 -12px}}
 @media (prefers-reduced-motion:reduce){.float{animation:none}}
-.float .big{font-size:1.4rem;font-weight:800;letter-spacing:-.03em;margin-top:24px;white-space:nowrap}
+.float .big{font-size:1.4rem;font-weight:800;letter-spacing:-.03em;margin-top:24px}
 .float .big small{font-size:.85rem;font-weight:600;color:var(--muted)}
 .float .brand-n,.float .brand-v{font-size:1.25rem}
 .float .brand-m{font-size:1.15rem}
