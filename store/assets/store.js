@@ -1274,9 +1274,38 @@
     });
   }
 
+  /* ---- Hero: kartu melayang mengikuti produk aktif ---- */
+  var HERO_ORDER = ['netflix', 'vidio', 'muse-reff', 'muse-acc'];
+  var HERO_FLOATS = {
+    'netflix': {cls:'n', brand:'NETFLIX', brandCls:'brand-n', badge:'4K UHD', badgeCls:'plain', unit:'/ profile', desc:'Premium Shared · Garansi 25–30 hari'},
+    'vidio': {cls:'v', brand:'VIDIO', brandCls:'brand-v', badge:'Mobile 1B', badgeCls:'plain', unit:'/ akun', desc:'Platinum Mobile · Garansi 25–30 hari'},
+    'muse-reff': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'Reff', badgeCls:'plain lime', unit:'/ reff', desc:'Tinggal kirim link referral kamu'},
+    'muse-acc': {cls:'a', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 31B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'}
+  };
+  function heroFloatCard(p) {
+    var f = HERO_FLOATS[p.id] || {cls:'g', brand:p.name, brandCls:'brand-m', badge:'', badgeCls:'plain', unit:p.kind === 'account' ? '/ akun' : p.kind === 'reff' ? '/ reff' : '', desc:''};
+    var badge = f.badge ? '<span class="badge ' + f.badgeCls + '">' + f.badge + '</span>' : '';
+    var desc = f.desc ? '<p class="muted" style="font-size:.86rem">' + f.desc + '</p>' : '';
+    return '<div class="float ' + f.cls + '"><div class="row between"><span class="' + f.brandCls + '">' + f.brand + '</span>' + badge + '</div><div class="big">' + rp(p.price) + ' <small>' + f.unit + '</small></div>' + desc + '</div>';
+  }
+  function initHeroFloats() {
+    var art = document.querySelector('.hero-art');
+    if (!art) return;
+    api('/api/products').then(function (data) {
+      var live = (data.products || []).filter(function (p) { return p.active; });
+      live.sort(function (a, b) {
+        var ia = HERO_ORDER.indexOf(a.id), ib = HERO_ORDER.indexOf(b.id);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      });
+      var html = live.map(heroFloatCard).join('');
+      if (html) art.innerHTML = html;
+    }).catch(function () { /* API gagal: biarkan 2 kartu bawaan HTML. */ });
+  }
+
   /* ---- Init ---- */
   initStock();
   initPromoCopy();
+  initHeroFloats();
   if (document.getElementById('recent-list')) {
     fetchRecent();
     /* Re-fetch diam-diam tiap 5 menit; render ulang tanpa animasi. */
