@@ -85,6 +85,7 @@
   }
   function orderProduct(p) {
     if (p.product_id === "netflix") return "Netflix 4K × " + p.qty;
+    if (p.product_id === "vidio") return "Vidio Platinum Mobile 1B × " + p.qty;
     if (p.product_id === "muse-acc") return "Muse ACC + 31B × " + p.qty;
     return "Reff Muse AI × " + p.qty;
   }
@@ -224,7 +225,7 @@
       var f = $("#stock-filter") ? $("#stock-filter").value : "all";
       var rows = allStock.filter(function (s) {
         if (s.is_demo) return false;
-        if (q && (s.email + " " + s.profile_name).toLowerCase().indexOf(q) === -1) return false;
+        if (q && (s.email + " " + (s.profile_name || "") + " " + (s.variant || "")).toLowerCase().indexOf(q) === -1) return false;
         if (f === "available" && s.status !== "available") return false;
         if (f === "sold" && s.status !== "sold") return false;
         if (f === "reserved" && s.status !== "reserved") return false;
@@ -238,8 +239,14 @@
         var action = s.status === "available"
           ? '<button class="accent" data-del-stock="' + s.id + '" style="background:none;border:0;cursor:pointer;padding:0">Hapus</button>'
           : '<span class="muted">—</span>';
-        return "<tr><td><span class=\"mono\">" + esc(s.email) + "</span></td><td>" + esc(s.profile_name) + "</td>"
-          + '<td><span class="mono" data-pin-id="' + s.id + '">••••</span> <button class="accent" data-show-pin="' + s.id + '" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></td>'
+        /* Kolom Profile: stok Vidio tidak punya profile/PIN — tampilkan
+           varian (bila ada); kolom PIN jadi "—" bila stok tanpa PIN. */
+        var profileCell = esc(s.profile_name || s.variant || "—");
+        var pinCell = s.pin
+          ? '<span class="mono" data-pin-id="' + s.id + '">••••</span> <button class="accent" data-show-pin="' + s.id + '" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button>'
+          : '<span class="muted">—</span>';
+        return "<tr><td><span class=\"mono\">" + esc(s.email) + "</span></td><td>" + profileCell + "</td>"
+          + "<td>" + pinCell + "</td>"
           + "<td>" + badge + ref + "</td><td>" + action + "</td></tr>";
       }).join("") || '<tr><td colspan="5" class="muted">Belum ada stok. Tambahkan lewat formulir di samping.</td></tr>';
       stockStats();
@@ -280,6 +287,24 @@
     if (searchEl) searchEl.addEventListener("input", renderStock);
     var filterEl = $("#stock-filter");
     if (filterEl) filterEl.addEventListener("change", renderStock);
+    /* Format baris stok per produk: Netflix = email|password|profile|pin,
+       Vidio = email|password (tanpa profile/PIN). Petunjuk + placeholder
+       mengikuti produk yang dipilih di #stock-product. */
+    var stockProductSel = $("#stock-product");
+    var stockFormatHint = $("#stock-format-hint");
+    var stockLinesTa = $("#stock-lines");
+    var syncStockFormat = function () {
+      var pid = stockProductSel ? stockProductSel.value : "netflix";
+      if (pid === "vidio") {
+        if (stockFormatHint) stockFormatHint.textContent = "Format: email|password";
+        if (stockLinesTa) stockLinesTa.placeholder = "email|password\nakun1@contoh.com|rahasia123";
+      } else {
+        if (stockFormatHint) stockFormatHint.textContent = "Format: email|password|nama profile|PIN";
+        if (stockLinesTa) stockLinesTa.placeholder = "email|password|nama profile|PIN\nakun1@contoh.com|rahasia|User 1|1234\nakun1@contoh.com|rahasia|User 2|5678";
+      }
+    };
+    if (stockProductSel) stockProductSel.addEventListener("change", syncStockFormat);
+    syncStockFormat();
     var addForm = $("#stock-add-form");
     if (addForm) {
       addForm.addEventListener("submit", function (e) {
@@ -287,15 +312,17 @@
         var ta = $("#stock-lines");
         var lines = ta.value.split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
         if (!lines.length) return;
+        var pid = stockProductSel ? stockProductSel.value : "netflix";
+        var unit = pid === "vidio" ? "akun" : "profile";
         var btn = addForm.querySelector("button[type=submit]");
         var note = $("#stock-add-note");
         btn.disabled = true; btn.textContent = "Menyimpan…";
-        api("/api/admin/stock", { method: "POST", body: { product_id: "netflix", lines: lines } })
+        api("/api/admin/stock", { method: "POST", body: { product_id: pid, lines: lines } })
           .then(function (d) {
             ta.value = "";
             if (note) {
               note.style.display = "";
-              note.textContent = d.count + " profile ditambahkan." + (d.skipped.length ? " " + d.skipped.length + " baris dilewati (format salah / duplikat)." : "");
+              note.textContent = d.count + " " + unit + " ditambahkan." + (d.skipped.length ? " " + d.skipped.length + " baris dilewati (format salah / duplikat)." : "");
             }
             return loadStock();
           })
@@ -339,6 +366,14 @@
           extra = '<div class="divider"></div><div class="kv"><span>Akun Netflix</span><span class="mono" style="font-size:.8rem">' + esc(d.email) + "</span></div>"
             + '<div class="kv"><span>Profile</span><span>' + esc(d.profile || d.profile_name || "-") + "</span></div>"
             + '<div class="kv"><span>PIN</span><span><span class="mono" data-secret="pin">••••</span> <button class="accent" data-show-secret="pin" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></span></div>'
+            + '<div class="kv"><span>Password</span><span><span class="mono" data-secret="password">••••</span> <button class="accent" data-show-secret="password" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></span></div>'
+            + (d.message ? '<div class="divider"></div><p style="font-size:.88rem;white-space:pre-wrap">' + esc(d.message) + "</p>" : "");
+        } else if (o.product_id === "vidio" && d.email) {
+          // Vidio: email + password + varian (tanpa profile/PIN).
+          // Password hanya di memori JS (detailSecrets), seperti Netflix.
+          detailSecrets = { password: d.password || "" };
+          extra = '<div class="divider"></div><div class="kv"><span>Akun Vidio</span><span class="mono" style="font-size:.8rem">' + esc(d.email) + "</span></div>"
+            + '<div class="kv"><span>Varian</span><span>' + esc(d.variant || d.varian || d.plan || "-") + "</span></div>"
             + '<div class="kv"><span>Password</span><span><span class="mono" data-secret="password">••••</span> <button class="accent" data-show-secret="password" style="background:none;border:0;cursor:pointer;padding:0;font-size:.8rem">Lihat</button></span></div>'
             + (d.message ? '<div class="divider"></div><p style="font-size:.88rem;white-space:pre-wrap">' + esc(d.message) + "</p>" : "");
         } else if (o.product_id === "muse-reff") {
@@ -540,9 +575,9 @@
     var stockLabel = function (p) {
       if (p.kind === "reff") return '<span class="badge ok">Tersedia</span>';
       var n = (typeof p.available_real === "number") ? p.available_real : 0;
-      var unit = p.kind === "account" ? " akun" : " profile";
+      var unit = (p.kind === "account" || p.id === "vidio") ? " akun" : " profile";
       if (n <= 0) return '<span class="badge bad">Habis</span>';
-      var cls = (p.id === "netflix" && n <= 3) ? "warn" : "ok";
+      var cls = ((p.id === "netflix" || p.id === "vidio") && n <= 3) ? "warn" : "ok";
       return '<span class="badge ' + cls + '">' + n + unit + "</span>";
     };
     var renderProducts = function () {
