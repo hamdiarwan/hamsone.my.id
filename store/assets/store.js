@@ -9,6 +9,7 @@
 
   var PRODUCTS = {
     netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 999 },
+    vidio: { name: 'Vidio Platinum Mobile 1B', unit: 'akun', price: 18000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
     'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 }
   };
@@ -136,6 +137,7 @@
      "Pesan lagi" di pembayaran, sukses, dan cek pesanan). */
   function productPage(id) {
     if (id === 'netflix') return 'netflix';
+    if (id === 'vidio') return 'vidio';
     if (id === 'muse-acc') return 'muse-acc';
     return 'muse-ai';
   }
@@ -235,6 +237,14 @@
             el.className = 'badge bad';
             el.textContent = 'Stok habis';
           }
+        } else if (p.id === 'vidio') {
+          if (p.available_real > 0) {
+            el.className = 'badge ok';
+            el.textContent = 'Stok ' + p.available_real + ' akun';
+          } else {
+            el.className = 'badge bad';
+            el.textContent = 'Stok habis';
+          }
         } else if (p.id === 'muse-acc') {
           /* available_real null = stok belum diketahui (fail-open:
              anggap tersedia, backend jadi backstop). */
@@ -267,6 +277,17 @@
              first paint nonaktif. */
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
+        } else if (p.id === 'vidio' && p.available_real <= 0) {
+          /* Sama seperti Netflix: Vidio berbasis stok, tombol
+             nonaktif saat stok habis. */
+          btn.classList.add('is-disabled');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.textContent = 'Stok habis';
+          var vidioNote = $('#stock-note');
+          if (vidioNote) vidioNote.hidden = false;
+        } else if (p.id === 'vidio') {
+          btn.classList.remove('is-disabled');
+          btn.removeAttribute('aria-disabled');
         } else if (p.id === 'muse-acc' && p.available_real === 0) {
           /* Reff sengaja tidak masuk sini: available_real 0 dari API
              untuk reff BUKAN stok habis. */
@@ -285,7 +306,7 @@
          Badge Netflix jadi netral, tombol beli tetap nonaktif —
          checkout juga butuh API, jadi tidak ada pembelian yang lolos. */
       badges.forEach(function (el) {
-        if (el.getAttribute('data-stock-for') === 'netflix') {
+        if (el.getAttribute('data-stock-for') === 'netflix' || el.getAttribute('data-stock-for') === 'vidio') {
           el.className = 'badge';
           el.textContent = 'Stok tidak diketahui';
         }
@@ -434,7 +455,7 @@
     list.addEventListener('pointercancel', endDrag);
   }
 
-  /* ---- Halaman produk (netflix, muse-ai, muse-acc) ---- */
+  /* ---- Halaman produk (netflix, vidio, muse-ai, muse-acc) ---- */
   function initProductPage(productId) {
     var qtyInput = $('.qty input');
     var link = $('#buy-link');
@@ -496,9 +517,9 @@
     if (noteInput) noteInput.addEventListener('input', sync);
     sync();
     /* B2: batasi qty ke stok tersedia (available_real dari API).
-       Berlaku untuk Netflix dan Akun Muse AI. Reff tidak punya
+       Berlaku untuk Netflix, Vidio, dan Akun Muse AI. Reff tidak punya
        batas stok, jadi tidak di-clamp. */
-    if (productId === 'netflix' || productId === 'muse-acc') {
+    if (productId === 'netflix' || productId === 'vidio' || productId === 'muse-acc') {
       api('/api/products').then(function (data) {
         var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
         if (!found || typeof found.available_real !== 'number') return;
@@ -591,11 +612,13 @@
       var fee = qrisFee(total);
       var ico = productId === 'netflix'
         ? '<div class="ico" style="margin:0;background:rgba(229,9,20,.15);color:var(--netflix);font-weight:800">N</div>'
+        : productId === 'vidio'
+        ? '<div class="ico" style="margin:0;background:rgba(46,124,246,.15);color:var(--vidio);font-weight:800">V</div>'
         : '<div class="ico" style="margin:0;background:rgba(139,92,246,.15);color:var(--muse);font-weight:800">M</div>';
       summaryBox.innerHTML =
         '<div class="row" style="gap:14px">' + ico + '<div><b>' + esc(product.name) + '</b>' +
         '<div class="dim" style="font-size:.84rem">' + qty + ' ' + product.unit +
-        (productId === 'netflix' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : '') + '</div></div></div>' +
+        (productId === 'netflix' || productId === 'vidio' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : '') + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
         (voucher ? '<div class="kv"><span>Diskon voucher (' + esc(voucher.code) + ')</span><span>−' + rp(discount) + '</span></div>' : '') +
@@ -650,8 +673,8 @@
       if (found) {
         product = { name: found.name, unit: base.unit, price: found.price, max: found.max_qty };
         /* B2: clamp qty ke stok tersedia untuk produk yang punya
-           available_real (Netflix). Reff tidak punya batas stok,
-           jadi hanya di-clamp ke max_qty. */
+           available_real (Netflix, Vidio, Muse ACC). Reff tidak punya
+           batas stok, jadi hanya di-clamp ke max_qty. */
         var cap = found.max_qty;
         if (typeof found.available_real === 'number' && found.available_real > 0) cap = Math.min(cap, found.available_real);
         qty = Math.max(1, Math.min(qty, cap));
@@ -677,6 +700,14 @@
         if (productId === 'muse-acc' && found.supplier_available === false) {
           submitBtn.disabled = true;
           errBox.textContent = 'Pembelian Muse ACC + 31B ditutup sementara, coba lagi nanti.';
+          errBox.classList.add('on');
+        }
+        /* Guard Vidio: stok habis (available_real 0) — tombol Bayar
+           nonaktif, seperti Muse ACC. Netflix tidak punya guard ini
+           (order gagal ditolak backend dengan stok_tidak_cukup). */
+        if (productId === 'vidio' && found.available_real === 0) {
+          submitBtn.disabled = true;
+          errBox.textContent = 'Stok produk ini sedang habis. Coba lagi nanti atau hubungi admin.';
           errBox.classList.add('on');
         }
       }
@@ -787,6 +818,8 @@
         '<aside class="card pad-lg buy" style="margin-top:24px"><h3>Ringkasan</h3><div class="divider"></div>' +
         '<div class="row" style="gap:14px">' + (order.product_id === 'netflix'
           ? '<div class="ico" style="margin:0;background:rgba(229,9,20,.15);color:var(--netflix);font-weight:800">N</div>'
+          : order.product_id === 'vidio'
+          ? '<div class="ico" style="margin:0;background:rgba(46,124,246,.15);color:var(--vidio);font-weight:800">V</div>'
           : '<div class="ico" style="margin:0;background:rgba(139,92,246,.15);color:var(--muse);font-weight:800">M</div>') +
         '<div><b>' + esc(p.name) + '</b><div class="dim" style="font-size:.84rem">' + order.qty + ' ' + p.unit + '</div></div></div>' +
         '<div class="divider"></div>' +
@@ -964,6 +997,44 @@
         : '';
       var deliveries = (order.deliveries || []).map(function (d) {
         var p = d.payload || {};
+        /* Vidio: delivery membawa Email + Password + Varian per akun
+           (tanpa profile/PIN seperti Netflix). Bentuk payload yang
+           didukung: {email, password, variant} langsung, atau
+           {accounts:[{email, password, variant}]}. Bila backend
+           hanya mengirim message, cabang p.message di bawah yang
+           dipakai (fallback). */
+        if (p.product === 'vidio' || order.product_id === 'vidio') {
+          var vidioAccounts = [];
+          if (Array.isArray(p.accounts) && p.accounts.length) vidioAccounts = p.accounts;
+          else if (p.email) vidioAccounts = [p];
+          if (vidioAccounts.length) {
+            var vidioCards = vidioAccounts.map(function (a, i) {
+              if (!a || typeof a !== 'object') return '';
+              var title = 'Vidio Platinum Mobile 1B' + (vidioAccounts.length > 1 ? ' #' + (i + 1) : '');
+              var rows = '';
+              if (a.variant || a.varian || a.plan) {
+                rows += '<div class="kv"><span>Varian</span><span>' + esc(a.variant || a.varian || a.plan) + '</span></div>';
+              }
+              if (a.email) {
+                rows += '<div class="copy"><div><small>Email</small><code>' + esc(a.email) + '</code></div>' +
+                  '<button class="btn btn-ghost btn-sm" data-copy="' + esc(a.email) + '">Salin</button></div>';
+              }
+              if (a.password) {
+                rows += '<div class="copy" style="margin-top:10px"><div><small>Password</small><code>' + esc(a.password) + '</code></div>' +
+                  '<button class="btn btn-ghost btn-sm" data-copy="' + esc(a.password) + '">Salin</button></div>';
+              }
+              if (a.raw) {
+                rows += '<div class="copy" style="margin-top:10px"><div><code>' + esc(a.raw) + '</code></div>' +
+                  '<button class="btn btn-ghost btn-sm" data-copy="' + esc(a.raw) + '">Salin</button></div>';
+              }
+              return '<div class="card pad-lg" style="text-align:left"><h3>' + title + '</h3>' +
+                '<div class="divider"></div>' + rows + '</div>';
+            }).join('');
+            return vidioCards +
+              '<div class="note" style="margin-top:16px"><span><b>Cara login:</b> buka aplikasi Vidio atau <b>m.vidio.com</b> di PC, login pakai email + password di atas. Akun private maks 2 user/device — jangan dibagikan. Garansi 25–30 hari sejak pengiriman — klaim via WhatsApp admin bila akun bermasalah.</span></div>';
+          }
+          /* Tanpa field akun terstruktur: jatuh ke p.message di bawah. */
+        }
         if (p.product === 'muse-acc' && Array.isArray(p.accounts) && p.accounts.length) {
           var accCards = p.accounts.map(function (a, i) {
             if (!a || typeof a !== 'object') return '';
@@ -1188,6 +1259,7 @@
   }
   var page = document.body.getAttribute('data-page');
   if (page === 'product-netflix') initProductPage('netflix');
+  if (page === 'product-vidio') initProductPage('vidio');
   if (page === 'product-reff') initProductPage('muse-reff');
   if (page === 'product-acc') initProductPage('muse-acc');
   if (page === 'checkout') initCheckout();
