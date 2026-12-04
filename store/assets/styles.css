@@ -51,8 +51,8 @@ h3{font-size:1.2rem;letter-spacing:-.02em}
 .btn:focus-visible,.input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* badges */
-.badge{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:.74rem;font-weight:700;background:var(--surface-3);color:var(--muted);border:1px solid var(--line)}
-.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.badge{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:.74rem;font-weight:700;background:var(--surface-3);color:var(--muted);border:1px solid var(--line);white-space:nowrap;flex-shrink:0}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .badge.plain::before{display:none}
 .badge.ok{color:var(--ok);background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.25)}
 .badge.warn{color:var(--warn);background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.25)}
