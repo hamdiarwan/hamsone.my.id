@@ -1250,8 +1250,33 @@
     history.replaceState(null, '', './');
   });
 
+  /* ---- Promo: salin kode voucher ---- */
+  function initPromoCopy() {
+    $$('[data-copy-code]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.getAttribute('data-copy-code') || '';
+        var fallbackCopy = function (text) {
+          var ta = document.createElement('textarea');
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+        };
+        var done = function () {
+          var label = btn.textContent;
+          btn.textContent = 'Disalin ✓';
+          setTimeout(function () { btn.textContent = label; }, 2000);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(done, function () { fallbackCopy(code); done(); });
+        } else { fallbackCopy(code); done(); }
+      });
+    });
+  }
+
   /* ---- Init ---- */
   initStock();
+  initPromoCopy();
   if (document.getElementById('recent-list')) {
     fetchRecent();
     /* Re-fetch diam-diam tiap 5 menit; render ulang tanpa animasi. */
