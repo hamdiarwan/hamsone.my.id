@@ -498,7 +498,8 @@
           + '<td>' + used + ' / ' + esc(v.max_uses) + ' <span class="dim">(sisa ' + Math.max(0, v.max_uses - used) + ')</span></td>'
           + '<td>' + badge + '</td>'
           + '<td><button class="accent" data-toggle-voucher="' + esc(v.code) + '" style="background:none;border:0;cursor:pointer;padding:0">' + (active ? 'Nonaktifkan' : 'Aktifkan') + '</button>'
-          + ' · <button class="accent" data-del-voucher="' + esc(v.code) + '" style="background:none;border:0;cursor:pointer;padding:0">Hapus</button></td></tr>';
+          + ' · <button class="accent" data-del-voucher="' + esc(v.code) + '" style="background:none;border:0;cursor:pointer;padding:0">Hapus</button>'
+          + '<div class="row" style="gap:8px;margin-top:8px"><input class="input mono" type="text" inputmode="numeric" value="' + esc(v.max_uses) + '" data-stock-input="' + esc(v.code) + '" style="width:84px" autocomplete="off" title="Stok pemakaian total"><button class="btn btn-primary btn-sm" data-save-stock="' + esc(v.code) + '" type="button">Simpan stok</button></div></td></tr>';
       }).join("") || '<tr><td colspan="5" class="muted">Belum ada voucher. Buat lewat formulir di samping.</td></tr>';
     };
     var loadVouchers = function () {
@@ -526,6 +527,26 @@
         delBtn.disabled = true;
         api("/api/admin/vouchers/" + encodeURIComponent(code2), { method: "DELETE" })
           .then(loadVouchers).catch(function (err) { alert("Gagal menghapus: " + err.message); delBtn.disabled = false; });
+        return;
+      }
+      var stockBtn = e.target.closest("[data-save-stock]");
+      if (stockBtn) {
+        var code3 = stockBtn.getAttribute("data-save-stock");
+        var input = voucherBody.querySelector('[data-stock-input="' + code3 + '"]');
+        var cur3 = null;
+        allVouchers.forEach(function (v) { if (v.code === code3) cur3 = v; });
+        if (!cur3 || !input) return;
+        var val3 = parseInt(String(input.value).replace(/[^\d]/g, ""), 10);
+        if (!val3 || val3 < 1) { alert("Stok tidak valid: isi bilangan bulat minimal 1."); return; }
+        if (val3 === cur3.max_uses) { alert("Stok tidak berubah."); return; }
+        var used3 = voucherUsed(cur3);
+        if (val3 < used3) { alert("Stok tidak boleh di bawah pemakaian yang sudah terjadi (" + used3 + ")."); return; }
+        if (cur3.discount_pct > 50 && val3 !== 1) { alert("Voucher diskon di atas 50% hanya boleh dipakai 1 kali."); return; }
+        if (!confirm("Ubah stok voucher " + code3 + " dari " + cur3.max_uses + " menjadi " + val3 + "? Sisa pemakaian menjadi " + Math.max(0, val3 - used3) + ".")) return;
+        stockBtn.disabled = true; stockBtn.textContent = "Menyimpan…";
+        api("/api/admin/vouchers/" + encodeURIComponent(code3), { method: "PATCH", body: { max_uses: val3 } })
+          .then(loadVouchers).catch(function (err) { alert("Gagal mengubah stok: " + err.message); })
+          .finally(function () { stockBtn.disabled = false; stockBtn.textContent = "Simpan stok"; });
       }
     });
     var addForm = $("#voucher-add-form");
