@@ -184,26 +184,32 @@
     }
   });
 
-  /* Dropdown nav Reseller: klik "Reseller" buka menu (halaman, cara,
-     syarat, daftar WA) — bukan navigasi langsung, biar kliknya selalu
-     ngapa-ngapain. Klik di luar menu / Escape / klik item menu = tutup. */
+  /* Modal reseller: klik "Reseller" (nav, footer, kartu beranda) buka
+     popup berisi keuntungan, syarat, dan tombol daftar WA — tanpa
+     pindah halaman. */
+  function closeResellerModal() {
+    var m = document.getElementById('reseller-modal');
+    if (!m) return;
+    m.classList.remove('open');
+    document.body.style.overflow = '';
+  }
   document.addEventListener('click', function (e) {
-    var trig = e.target.closest ? e.target.closest('[data-nav-drop]') : null;
-    if (trig) {
+    var open = e.target.closest ? e.target.closest('[data-open-reseller]') : null;
+    if (open) {
       e.preventDefault();
-      var d = trig.closest('.nav-drop');
-      var wasOpen = d.classList.contains('open');
-      $$('.nav-drop.open').forEach(function (x) { x.classList.remove('open'); });
-      if (!wasOpen) d.classList.add('open');
+      var m = document.getElementById('reseller-modal');
+      if (!m) return;
+      m.classList.add('open');
+      document.body.style.overflow = 'hidden';
+      var nav = document.getElementById('nav');
+      if (nav) nav.classList.remove('open');
       return;
     }
-    var inMenu = e.target.closest ? e.target.closest('.nav-menu a') : null;
-    if (inMenu || !e.target.closest || !e.target.closest('.nav-drop')) {
-      $$('.nav-drop.open').forEach(function (x) { x.classList.remove('open'); });
-    }
+    var close = e.target.closest ? e.target.closest('[data-close-reseller]') : null;
+    if (close) closeResellerModal();
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') $$('.nav-drop.open').forEach(function (x) { x.classList.remove('open'); });
+    if (e.key === 'Escape') closeResellerModal();
   });
 
   /* Salin (untuk konten yang dirender dinamis; yang statis sudah diurus app.js) */
