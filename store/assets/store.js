@@ -184,6 +184,28 @@
     }
   });
 
+  /* Dropdown nav Reseller: klik "Reseller" buka menu (halaman, cara,
+     syarat, daftar WA) — bukan navigasi langsung, biar kliknya selalu
+     ngapa-ngapain. Klik di luar menu / Escape / klik item menu = tutup. */
+  document.addEventListener('click', function (e) {
+    var trig = e.target.closest ? e.target.closest('[data-nav-drop]') : null;
+    if (trig) {
+      e.preventDefault();
+      var d = trig.closest('.nav-drop');
+      var wasOpen = d.classList.contains('open');
+      $$('.nav-drop.open').forEach(function (x) { x.classList.remove('open'); });
+      if (!wasOpen) d.classList.add('open');
+      return;
+    }
+    var inMenu = e.target.closest ? e.target.closest('.nav-menu a') : null;
+    if (inMenu || !e.target.closest || !e.target.closest('.nav-drop')) {
+      $$('.nav-drop.open').forEach(function (x) { x.classList.remove('open'); });
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') $$('.nav-drop.open').forEach(function (x) { x.classList.remove('open'); });
+  });
+
   /* Salin (untuk konten yang dirender dinamis; yang statis sudah diurus app.js) */
   document.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-copy]') : null;

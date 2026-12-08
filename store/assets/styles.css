@@ -361,3 +361,20 @@ html{scroll-padding-top:88px}
 @keyframes promoGlow{0%,100%{box-shadow:0 0 0 0 rgba(200,255,46,0)}50%{box-shadow:0 0 36px -6px rgba(200,255,46,.35)}}
 @media (max-width:640px){.promo-in{flex-direction:column;align-items:flex-start;padding:22px}}
 @media (prefers-reduced-motion:reduce){.promo-in{animation:none}}
+
+/* dropdown nav reseller */
+.nav-drop{position:relative}
+.nav-drop>a{display:inline-flex;align-items:center;gap:5px}
+.nav-drop .caret{font-size:.72em;line-height:1;transition:transform .2s}
+.nav-drop.open .caret{transform:rotate(180deg)}
+.nav-menu{position:absolute;top:calc(100% + 12px);right:0;min-width:250px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;z-index:60}
+.nav-drop.open .nav-menu{display:block}
+.nav-menu a{display:block;padding:10px 12px;border-radius:9px;color:var(--text);font-size:.92rem;font-weight:600}
+.nav-menu a:hover{background:rgba(255,255,255,.06)}
+.nav-menu a.wa{color:var(--accent)}
+#cara-reseller,#syarat-reseller{scroll-margin-top:90px}
+@media (max-width:640px){
+  .nav-drop{width:100%}
+  .nav-menu{position:static;box-shadow:none;border:0;border-radius:0;padding:2px 0 6px 16px;margin-top:2px}
+  .nav-menu a{padding:10px 0}
+}
