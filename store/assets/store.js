@@ -166,6 +166,24 @@
     if (dis) e.preventDefault();
   });
 
+  /* Link nav/footer ke halaman yang sedang dibuka: jangan reload penuh
+     (kedip/glitch + lompat ke atas), tapi scroll halus ke atas saja. */
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('.nav-links a, .footer-in a') : null;
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) === '#') return;
+    var u;
+    try { u = new URL(href, location.href); } catch (err) { return; }
+    if (u.hash) return;
+    var here = location.pathname.replace(/\/$/, '');
+    var there = u.pathname.replace(/\/$/, '');
+    if (u.origin === location.origin && there === here) {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
   /* Salin (untuk konten yang dirender dinamis; yang statis sudah diurus app.js) */
   document.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-copy]') : null;
