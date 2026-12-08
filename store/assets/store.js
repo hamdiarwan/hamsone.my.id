@@ -684,7 +684,9 @@
       api('/api/vouchers/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: code })
+        /* qty ikut dikirim: voucher bertingkat menghitung potongan
+           efektif dari (produk paid sejauh ini + qty order ini). */
+        body: JSON.stringify({ code: code, qty: qty })
       }).then(function (data) {
         voucher = { code: data.code || code, discount_pct: data.discount_pct };
         voucherInput.value = voucher.code;

@@ -494,7 +494,15 @@
         var used = voucherUsed(v);
         var active = voucherActive(v);
         var badge = active ? '<span class="badge ok">Aktif</span>' : '<span class="badge">Nonaktif</span>';
-        return '<tr><td><span class="mono">' + esc(v.code) + '</span></td><td>' + esc(v.discount_pct) + '%</td>'
+        /* Voucher bertingkat: tampilkan diskon dasar -> efektif saat
+           ini + total produk paid lewat kode itu. */
+        var pctCell = esc(v.discount_pct) + '%';
+        if (v.is_tiered) {
+          var eff = (typeof v.effective_discount_pct === 'number') ? v.effective_discount_pct : v.discount_pct;
+          var sold = (typeof v.tiered_paid_qty === 'number') ? v.tiered_paid_qty : 0;
+          pctCell = esc(v.discount_pct) + '% &rarr; <b>' + esc(eff) + '%</b><div class="dim" style="font-size:.8rem">bertingkat, terjual ' + esc(sold) + ' produk</div>';
+        }
+        return '<tr><td><span class="mono">' + esc(v.code) + '</span></td><td>' + pctCell + '</td>'
           + '<td>' + used + ' / ' + esc(v.max_uses) + ' <span class="dim">(sisa ' + Math.max(0, v.max_uses - used) + ')</span></td>'
           + '<td>' + badge + '</td>'
           + '<td><button class="accent" data-toggle-voucher="' + esc(v.code) + '" style="background:none;border:0;cursor:pointer;padding:0">' + (active ? 'Nonaktifkan' : 'Aktifkan') + '</button>'
@@ -559,9 +567,12 @@
         var pct = parseInt($("#voucher-pct").value, 10);
         var maxUses = parseInt($("#voucher-max-uses").value, 10);
         if (!maxUses || maxUses < 1) { showNote("Stok pemakaian harus bilangan bulat minimal 1."); return; }
+        var tieredBox = $("#voucher-tiered");
+        var isTiered = !!(tieredBox && tieredBox.checked);
+        if (isTiered && pct !== 15) { showNote("Voucher bertingkat harus memakai diskon dasar 15%."); return; }
         var btn = addForm.querySelector("button[type=submit]");
         btn.disabled = true; btn.textContent = "Menyimpan…";
-        api("/api/admin/vouchers", { method: "POST", body: { code: code, discount_pct: pct, max_uses: maxUses } })
+        api("/api/admin/vouchers", { method: "POST", body: { code: code, discount_pct: pct, max_uses: maxUses, is_tiered: isTiered } })
           .then(function () {
             addForm.reset();
             showNote("Voucher " + code + " dibuat.");
