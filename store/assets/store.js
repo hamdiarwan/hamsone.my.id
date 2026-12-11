@@ -812,13 +812,33 @@
       var snkBody = document.getElementById('snk-body');
       var snkTitle = document.getElementById('snk-title');
       var snkHtml = termsHtml(selected.terms);
+      /* Garansi toko: backend mengisi store_warranty_days hanya
+         untuk varian yang SnK-nya tidak menyebutkan garansi.
+         Teksnya masuk seksi SnK (sudah memuat cara klaim), jadi
+         baris klaim generik di bawahnya disembunyikan supaya
+         tidak dobel. Varian lain: baris klaim seperti biasa. */
+      var warrantyDays = selected.store_warranty_days;
+      var warrantyHtml = warrantyDays
+        ? '<p>Garansi toko ' + warrantyDays + ' hari sejak '
+          + 'pembelian. Jika akun bermasalah dalam masa garansi, '
+          + 'klaim lewat <a href="' + WA_ADMIN
+          + '" target="_blank" rel="noopener">admin WhatsApp</a>'
+          + ' dengan nomor invoice kamu.</p>'
+        : '';
+      if (claimLine) claimLine.hidden = !!warrantyDays;
+      var specWarranty = document.getElementById('spec-warranty');
+      if (specWarranty) {
+        specWarranty.textContent = warrantyDays
+          ? 'Garansi toko ' + warrantyDays + ' hari'
+          : 'Mengikuti SnK';
+      }
       if (snkBox && snkBody) {
-        if (snkHtml) {
+        if (snkHtml || warrantyHtml) {
           if (snkTitle) {
             snkTitle.textContent = 'Syarat & Ketentuan — '
               + (selected.variant_label || selected.name || '');
           }
-          snkBody.innerHTML = snkHtml;
+          snkBody.innerHTML = snkHtml + warrantyHtml;
           snkBox.hidden = false;
         } else {
           snkBox.hidden = true;
@@ -1056,7 +1076,7 @@
       summaryBox.innerHTML =
         '<div class="row" style="gap:14px">' + ico + '<div><b>' + esc(product.name) + '</b>' +
         '<div class="dim" style="font-size:.84rem">' + qty + ' ' + product.unit +
-        (productId === 'netflix' || productId === 'vidio' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : isVariant ? ' · Garansi mengikuti SnK' : '') + '</div></div></div>' +
+        (productId === 'netflix' || productId === 'vidio' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : isVariant ? (product.store_warranty_days ? ' · Garansi toko ' + product.store_warranty_days + ' hari' : ' · Garansi mengikuti SnK') : '') + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
         (voucher ? '<div class="kv"><span>Diskon voucher (' + esc(voucher.code) + ')</span><span>−' + rp(discount) + '</span></div>' : '') +
@@ -1111,7 +1131,7 @@
     fetchProducts().then(function (data) {
       var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
       if (found) {
-        product = { name: found.name, unit: base.unit, price: found.price, max: found.max_qty, emoji: found.emoji };
+        product = { name: found.name, unit: base.unit, price: found.price, max: found.max_qty, emoji: found.emoji, store_warranty_days: found.store_warranty_days };
         /* B2: clamp qty ke stok tersedia untuk produk yang punya
            available_real (Netflix, Vidio, Muse ACC). Reff tidak punya
            batas stok, jadi hanya di-clamp ke max_qty. */
