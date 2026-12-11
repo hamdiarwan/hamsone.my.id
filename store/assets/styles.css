@@ -454,3 +454,47 @@ html{scroll-padding-top:88px}
 /* Halaman grup: emoji sampul dikecilkan supaya selaras tipografi
    toko, bukan dekorasi besar. */
 .pd-cover .group-emoji-lg{font-size:1.9rem}
+
+/* ---- Sistem warna brand per produk (11 Des 2026) ----
+   Pola sama untuk semua kartu & header halaman produk: banner
+   gradasi gelap warna brand, teks brand kontras, badan kartu
+   tetap gelap tema toko. Lime hanya tombol CTA + aksen kecil.
+   --br = RGB glow, --bd = warna dasar gelap, --bi = tinta teks. */
+.brand-netflix{--br:229,9,20;--bd:#2a0406;--bi:#ff4d57}
+.brand-youtube{--br:255,0,51;--bd:#2a050a;--bi:#ff7086}
+.brand-disney{--br:29,78,216;--bd:#04122e;--bi:#93c5fd}
+.brand-spotify{--br:29,185,84;--bd:#04240f;--bi:#4ade80}
+.brand-capcut{--br:45,212,191;--bd:#03211d;--bi:#5eead4}
+.brand-canva{--br:139,92,246;--bd:#150a33;--bi:#c4b5fd}
+.brand-gemini{--br:99,102,241;--bd:#0b0a2e;--bi:#a5b4fc}
+.brand-gmail{--br:234,67,53;--bd:#2a0a06;--bi:#fca5a5}
+.brand-meitu{--br:236,72,153;--bd:#2a0716;--bi:#f9a8d4}
+.brand-picsart{--br:168,85,247;--bd:#1e0733;--bi:#d8b4fe}
+.brand-remini{--br:56,189,248;--bd:#041e2e;--bi:#7dd3fc}
+.brand-scribd{--br:14,116,144;--bd:#04202b;--bi:#67e8f9}
+.brand-wink{--br:217,70,239;--bd:#27072e;--bi:#f0abfc}
+.brand-vpn-hma{--br:59,130,246;--bd:#061a33;--bi:#93c5fd}
+.brand-zoom{--br:45,140,255;--bd:#04182e;--bi:#7cc4ff}
+.brand-muse{--br:217,119,87;--bd:#2a1206;--bi:#fdba74}
+.pcard-banner[class*="brand-"]{background:radial-gradient(420px 220px at 20% 0,rgba(var(--br),.36),transparent 70%),linear-gradient(160deg,var(--bd),#141416 75%)}
+.pcard-banner[class*="brand-"] .pcard-brand{color:var(--bi)}
+.pd-cover[class*="brand-"]{background:radial-gradient(500px 300px at 85% 10%,rgba(var(--br),.5),transparent 70%),linear-gradient(160deg,var(--bd),#111114 70%)}
+/* Gemini: gradasi biru-ungu dua glow */
+.pcard-banner.brand-gemini{background:radial-gradient(300px 200px at 15% 0,rgba(59,130,246,.4),transparent 70%),radial-gradient(300px 200px at 90% 0,rgba(168,85,247,.38),transparent 70%),linear-gradient(160deg,#0b0a2e,#141416 75%)}
+.pd-cover.brand-gemini{background:radial-gradient(420px 280px at 85% 10%,rgba(168,85,247,.5),transparent 70%),radial-gradient(420px 280px at 10% 0,rgba(59,130,246,.45),transparent 70%),linear-gradient(160deg,#0b0a2e,#111114 70%)}
+/* Muse: oranye/krem khas Muse, menggantikan ungu lama di semua tempat */
+.pcard-banner.m{background:radial-gradient(420px 220px at 20% 0,rgba(217,119,87,.36),transparent 70%),linear-gradient(160deg,#2a1206,#141416 75%)}
+.pcard-banner.m .pcard-brand{color:#fdba74}
+.pd-cover.m{background:radial-gradient(500px 300px at 85% 10%,rgba(217,119,87,.55),transparent 70%),linear-gradient(160deg,#2a1206,#111114 70%)}
+.float.m,.float.a{background:linear-gradient(155deg,#3a1a08,#1a0e06 55%,#111114)}
+.brand-m{background:linear-gradient(90deg,#fdba74,#d97757);-webkit-background-clip:text;background-clip:text;color:transparent}
+.product.m::before{background:radial-gradient(420px 220px at 20% 0,rgba(217,119,87,.34),transparent 70%)}
+
+/* Perbaikan overflow kaki kartu (11 Des 2026): harga + tombol
+   sebaris tidak muat di kartu grid 4 kolom (tombol kepotong
+   overflow:hidden kartu). Sekarang bertumpuk: harga di atas,
+   tombol full-width di bawah — utuh di lebar berapa pun. */
+.pcard-foot{flex-direction:column;align-items:stretch;justify-content:flex-end;gap:12px}
+.pcard-foot>div{min-width:0}
+.pcard-foot .btn{width:100%;flex:none}
+.pcard-price{white-space:normal;overflow-wrap:anywhere}

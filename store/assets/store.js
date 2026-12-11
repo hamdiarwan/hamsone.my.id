@@ -97,6 +97,12 @@
   }
 
   function api(path, opts) {
+    opts = opts || {};
+    if (!opts.signal && typeof AbortController !== 'undefined') {
+      var ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      setTimeout(function () { ctrl.abort(); }, 15000);
+    }
     return fetch(API + path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
@@ -107,7 +113,7 @@
         return data;
       });
     }).catch(function (err) {
-      if (err instanceof TypeError) throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet kamu lalu coba lagi.');
+      if (err instanceof TypeError || (err && err.name === 'AbortError')) throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet kamu lalu coba lagi.');
       throw err;
     });
   }
@@ -569,17 +575,17 @@
   };
   var MAIN_CARDS = {
     netflix: {
-      brand: 'NETFLIX', cls: 'n', href: 'netflix', unit: 'profile',
+      brand: 'NETFLIX', cls: 'brand-netflix', href: 'netflix', unit: 'profile',
       blurb: '1 profile pribadi dengan PIN, kualitas 4K UHD + HDR.',
       meta: 'Garansi 25–30 hari · HP, laptop, Smart TV'
     },
     'muse-reff': {
-      brand: 'Muse AI', cls: 'm', href: 'muse-ai', unit: 'reff',
+      brand: 'Muse AI', cls: 'brand-muse', href: 'muse-ai', unit: 'reff',
       blurb: 'Tambah referral ke akun Muse AI kamu, bebas mau berapa.',
       meta: 'Cukup kirim kode referral · tanpa minimum'
     },
     'muse-acc': {
-      brand: 'Muse AI', cls: 'm', href: 'muse-acc', unit: 'akun',
+      brand: 'Muse AI', cls: 'brand-muse', href: 'muse-acc', unit: 'akun',
       blurb: 'Akun siap pakai berisi 31B token, login OTP via mailbox.',
       meta: '31B token · dikirim instan · garansi 12 jam'
     }
@@ -648,7 +654,7 @@
       return v.variant_label;
     }).join(' · ');
     return pcard({
-      cls: 'g', brand: g.name, badge: badge, title: g.name,
+      cls: 'brand-' + g.slug, brand: g.name, badge: badge, title: g.name,
       blurb: g.blurb || '', meta: variantLabels,
       sold: g.sold_count || 0,
       priceHtml: '<small>mulai</small> ' + rp(g.min_price),
@@ -733,12 +739,15 @@
       + WA_ADMIN + '" target="_blank" rel="noopener">admin WhatsApp</a>'
       + ' dengan nomor invoice kamu.';
     var totalEl0 = document.getElementById('buy-total');
-    var anchor = totalEl0;
+    var totalRow = totalEl0
+      ? (totalEl0.closest ? totalEl0.closest('.kv') : totalEl0.parentElement)
+      : null;
+    var anchor = totalRow;
     if (anchor && anchor.previousElementSibling
         && anchor.previousElementSibling.className === 'divider') {
       anchor = anchor.previousElementSibling;
     }
-    if (aside && anchor) {
+    if (aside && anchor && anchor.parentNode === aside) {
       aside.insertBefore(snkBox, anchor);
       aside.insertBefore(claimLine, anchor);
     }
@@ -1743,7 +1752,7 @@
     'netflix': {cls:'n', brand:'NETFLIX', brandCls:'brand-n', badge:'4K UHD', badgeCls:'plain', unit:'/ profile', desc:'Premium Shared · Garansi 25–30 hari'},
     'vidio': {cls:'v', brand:'VIDIO', brandCls:'brand-v', badge:'Mobile 1B', badgeCls:'plain', unit:'/ akun', desc:'Platinum Mobile · Garansi 25–30 hari'},
     'muse-reff': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'Reff', badgeCls:'plain lime', unit:'/ reff', desc:'Tinggal kirim link referral kamu'},
-    'muse-acc': {cls:'a', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 31B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'}
+    'muse-acc': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 31B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'}
   };
   function heroFloatCard(p) {
     var f = HERO_FLOATS[p.id] || {cls:'g', brand:p.name, brandCls:'brand-m', badge:'', badgeCls:'plain', unit:p.kind === 'account' ? '/ akun' : p.kind === 'reff' ? '/ reff' : '', desc:''};
