@@ -601,10 +601,26 @@
     }).join('');
   }
 
+  /* SnK varian (live dari API, sudah tersanitasi di backend)
+     dirender sebagai paragraf; HTML di-escape dulu, URL https
+     dijadikan tautan. Baris baru dipertahankan. */
+  function termsHtml(text) {
+    var clean = String(text || '').trim();
+    if (!clean) return '';
+    return clean.split(/\n{2,}/).map(function (para) {
+      var html = para.split('\n').map(function (line) {
+        return esc(line).replace(/(https?:\/\/[^\s<]+)/g,
+          '<a href="$1" target="_blank" rel="noopener">$1</a>');
+      }).join('<br>');
+      return '<p>' + html + '</p>';
+    }).join('');
+  }
+
   /* ---- Halaman produk grup (varian) ----
      Satu halaman per grup (capcut, spotify, dst). Varian, harga,
-     dan stok semuanya live dari /api/products; varian stok kosong
-     tetap tampil tapi tidak bisa dipilih. */
+     stok, dan SnK semuanya live dari /api/products. Varian stok
+     kosong tetap bisa diklik untuk membaca harga + SnK-nya;
+     tombol beli yang nonaktif saat stok kosong. */
   function initGroupPage(slug) {
     var list = document.getElementById('variant-list');
     var link = document.getElementById('buy-link');
@@ -612,6 +628,32 @@
     if (!list || !link || !qtyInput) return;
     var selected = null;
     var group = null;
+
+    /* Seksi SnK disisipkan sebelum total/tombol beli di panel beli,
+       isinya mengikuti varian terpilih. Baris klaim garansi selalu
+       tampil di bawahnya. */
+    var aside = link.closest ? link.closest('aside') : null;
+    var snkBox = document.createElement('div');
+    snkBox.className = 'snk';
+    snkBox.id = 'snk-box';
+    snkBox.hidden = true;
+    snkBox.innerHTML = '<h3 id="snk-title">Syarat &amp; Ketentuan</h3>'
+      + '<div class="snk-body" id="snk-body"></div>';
+    var claimLine = document.createElement('p');
+    claimLine.className = 'hint snk-claim';
+    claimLine.innerHTML = 'Klaim garansi lewat <a href="'
+      + WA_ADMIN + '" target="_blank" rel="noopener">admin WhatsApp</a>'
+      + ' dengan nomor invoice kamu.';
+    var totalEl0 = document.getElementById('buy-total');
+    var anchor = totalEl0;
+    if (anchor && anchor.previousElementSibling
+        && anchor.previousElementSibling.className === 'divider') {
+      anchor = anchor.previousElementSibling;
+    }
+    if (aside && anchor) {
+      aside.insertBefore(snkBox, anchor);
+      aside.insertBefore(claimLine, anchor);
+    }
 
     function sync() {
       if (!selected) return;
@@ -670,6 +712,21 @@
         b.classList.toggle('on',
           b.getAttribute('data-variant') === selected.id);
       });
+      var snkBody = document.getElementById('snk-body');
+      var snkTitle = document.getElementById('snk-title');
+      var snkHtml = termsHtml(selected.terms);
+      if (snkBox && snkBody) {
+        if (snkHtml) {
+          if (snkTitle) {
+            snkTitle.textContent = 'Syarat & Ketentuan — '
+              + (selected.variant_label || selected.name || '');
+          }
+          snkBody.innerHTML = snkHtml;
+          snkBox.hidden = false;
+        } else {
+          snkBox.hidden = true;
+        }
+      }
     }
 
     fetchProducts().then(function () {
@@ -690,9 +747,9 @@
       list.innerHTML = group.variants.map(function (v) {
         var stock = typeof v.available_real === 'number'
           ? v.available_real : 0;
-        return '<button type="button" class="variant-pill"'
-          + ' data-variant="' + esc(v.id) + '"'
-          + (stock > 0 ? '' : ' disabled') + '>'
+        return '<button type="button" class="variant-pill'
+          + (stock > 0 ? '' : ' oos') + '"'
+          + ' data-variant="' + esc(v.id) + '">'
           + '<span><span class="v-label">' + esc(v.variant_label)
           + '</span><span class="v-stock">'
           + (stock > 0 ? 'Stok ' + stock + ' akun' : 'Stok kosong')
