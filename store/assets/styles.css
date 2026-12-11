@@ -419,3 +419,38 @@ html{scroll-padding-top:88px}
   .snk{padding:14px}
   .snk-body{max-height:240px}
 }
+
+/* Katalog beranda seragam: satu komponen kartu untuk produk utama
+   dan grup varian. Banner aspect ratio tetap, tinggi kartu sama
+   dalam satu baris grid, tipografi satu keluarga (Plus Jakarta
+   Sans) dengan hierarki ukuran/berat yang konsisten. */
+.catalog-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;align-items:stretch}
+.pcard{display:flex;flex-direction:column;border-radius:var(--r-xl);border:1px solid var(--line);background:var(--surface);overflow:hidden;transition:.25s}
+.pcard:hover{transform:translateY(-4px);border-color:var(--line-2)}
+.pcard-banner{aspect-ratio:16/8;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:18px 20px}
+.pcard-banner.n{background:radial-gradient(420px 220px at 20% 0,rgba(229,9,20,.34),transparent 70%),linear-gradient(160deg,#2a0406,#141416 75%)}
+.pcard-banner.m{background:radial-gradient(420px 220px at 20% 0,rgba(139,92,246,.36),transparent 70%),linear-gradient(160deg,#1c1245,#141416 75%)}
+.pcard-banner.g{background:radial-gradient(420px 220px at 20% 0,rgba(200,255,46,.16),transparent 70%),linear-gradient(160deg,#171b0a,#141416 75%)}
+.pcard-brand{font-size:.95rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text);line-height:1.3}
+.pcard-banner.n .pcard-brand{color:#ff4d57}
+.pcard-banner.m .pcard-brand{color:#c4b5fd;text-transform:none;letter-spacing:-.01em}
+.pcard-body{display:flex;flex-direction:column;gap:8px;padding:20px;flex:1}
+.pcard-body h3{font-size:1.05rem;font-weight:700;line-height:1.35}
+.pcard-blurb{font-size:.88rem;line-height:1.5;color:var(--muted);min-height:2.64em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcard-meta{font-size:.8rem;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:auto;padding-top:14px}
+.pcard-price{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.pcard-price small{font-size:.8rem;font-weight:600;color:var(--muted);letter-spacing:0}
+.pcard .sold{margin-top:4px}
+.catalog-cat-title{font-size:1.2rem;font-weight:800;letter-spacing:-.01em}
+@media (max-width:1024px){
+  .catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .catalog-grid{grid-template-columns:minmax(0,1fr)}
+  .pcard-banner{aspect-ratio:16/7;padding:16px}
+  .pcard-body{padding:16px}
+}
+/* Halaman grup: emoji sampul dikecilkan supaya selaras tipografi
+   toko, bukan dekorasi besar. */
+.pd-cover .group-emoji-lg{font-size:1.9rem}

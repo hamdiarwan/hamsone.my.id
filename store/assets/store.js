@@ -261,9 +261,9 @@
   function initStock() {
     var badges = $$('[data-stock-for]');
     if (!badges.length && !$$('[data-buy-for]').length
-        && !document.getElementById('catalog-groups')) return;
+        && !document.getElementById('catalog')) return;
     fetchProducts().then(function (data) {
-      renderCatalogGroups();
+      renderCatalog();
       var byId = {};
       (data.products || []).forEach(function (p) { byId[p.id] = p; });
       /* Harga (price dari /api/products): elemen [data-price-for]
@@ -399,6 +399,12 @@
       /* API tidak terjangkau: jangan tampilkan klaim stok apa pun.
          Badge Netflix jadi netral, tombol beli tetap nonaktif —
          checkout juga butuh API, jadi tidak ada pembelian yang lolos. */
+      var catalogBox = document.getElementById('catalog');
+      if (catalogBox) {
+        catalogBox.innerHTML = '<p class="muted">Produk belum bisa '
+          + 'dimuat. Periksa koneksi internet kamu lalu muat ulang '
+          + 'halaman ini.</p>';
+      }
       badges.forEach(function (el) {
         if (el.getAttribute('data-stock-for') === 'netflix' || el.getAttribute('data-stock-for') === 'vidio') {
           el.className = 'badge';
@@ -549,56 +555,138 @@
     list.addEventListener('pointercancel', endDrag);
   }
 
-  /* ---- Beranda: katalog grup per kategori ----
-     Kartu grup di-render dari data.groups (harga mulai + stok +
-     terjual semuanya live). Produk utama tetap kartu statis di
-     atas; grup tampil di bawahnya per kategori. API gagal =
-     container tetap kosong (tidak ada klaim harga/stok palsu). */
+  /* ---- Beranda: katalog per kategori ----
+     Semua produk (utama + grup varian) dirender dari /api/products
+     dengan satu komponen kartu yang sama: banner aspect ratio
+     tetap, tinggi kartu seragam, tipografi satu keluarga font.
+     Kategori: Streaming (Netflix, Disney+, YouTube), AI (Reff,
+     ACC, Gemini), Musik, Editing & Desain, Lainnya. Produk utama
+     di depan kategorinya; grup yang berstok & laris di depan.
+     API gagal = pesan muat ulang, tanpa klaim harga/stok palsu. */
   var CATEGORY_EMOJI = {
-    'Streaming': '🎬', 'Musik': '🎵',
+    'Streaming': '🎬', 'AI': '🤖', 'Musik': '🎵',
     'Editing & Desain': '🎨', 'Lainnya': '🧩'
   };
-  function renderCatalogGroups() {
-    var box = document.getElementById('catalog-groups');
-    if (!box || !CATALOG.groups.length) return;
+  var MAIN_CARDS = {
+    netflix: {
+      brand: 'NETFLIX', cls: 'n', href: 'netflix', unit: 'profile',
+      blurb: '1 profile pribadi dengan PIN, kualitas 4K UHD + HDR.',
+      meta: 'Garansi 25–30 hari · HP, laptop, Smart TV'
+    },
+    'muse-reff': {
+      brand: 'Muse AI', cls: 'm', href: 'muse-ai', unit: 'reff',
+      blurb: 'Tambah referral ke akun Muse AI kamu, bebas mau berapa.',
+      meta: 'Cukup kirim kode referral · tanpa minimum'
+    },
+    'muse-acc': {
+      brand: 'Muse AI', cls: 'm', href: 'muse-acc', unit: 'akun',
+      blurb: 'Akun siap pakai berisi 31B token, login OTP via mailbox.',
+      meta: '31B token · dikirim instan · garansi 12 jam'
+    }
+  };
+
+  function pcard(o) {
+    var sold = o.sold > 0
+      ? '<span class="sold">' + Math.floor(o.sold)
+        .toLocaleString('id-ID') + ' terjual</span>' : '';
+    var btn = o.available
+      ? '<a class="btn btn-primary btn-sm" href="' + esc(o.href)
+        + '">' + o.cta + '</a>'
+      : '<a class="btn btn-primary btn-sm is-disabled" '
+        + 'aria-disabled="true" href="' + esc(o.href) + '">'
+        + o.ctaOff + '</a>';
+    return '<article class="pcard">'
+      + '<div class="pcard-banner ' + o.cls + '">'
+      + '<span class="pcard-brand">' + esc(o.brand) + '</span>'
+      + o.badge + '</div>'
+      + '<div class="pcard-body">'
+      + '<h3>' + esc(o.title) + '</h3>'
+      + '<p class="pcard-blurb">' + esc(o.blurb || '') + '</p>'
+      + '<p class="pcard-meta">' + esc(o.meta || '') + '</p>'
+      + '<div class="pcard-foot"><div>'
+      + '<div class="pcard-price">' + o.priceHtml + '</div>'
+      + sold + '</div>' + btn + '</div>'
+      + '</div></article>';
+  }
+
+  function mainCard(p) {
+    var c = MAIN_CARDS[p.id];
+    if (!c) return '';
+    var badge, available = true;
+    if (p.id === 'muse-reff') {
+      if (p.supplier_available === false) {
+        badge = '<span class="badge bad">Tutup sementara</span>';
+        available = false;
+      } else {
+        badge = '<span class="badge ok">Tersedia</span>';
+      }
+    } else if (typeof p.available_real === 'number'
+        && p.available_real > 0) {
+      badge = '<span class="badge ok">Stok ' + p.available_real
+        + ' ' + c.unit + '</span>';
+    } else if (p.available_real === null
+        || typeof p.available_real === 'undefined') {
+      badge = '<span class="badge ok">Tersedia</span>';
+    } else {
+      badge = '<span class="badge bad">Stok habis</span>';
+      available = false;
+    }
+    return pcard({
+      cls: c.cls, brand: c.brand, badge: badge, title: p.name,
+      blurb: c.blurb, meta: c.meta, sold: p.sold_count || 0,
+      priceHtml: rp(p.price) + ' <small>/ ' + c.unit + '</small>',
+      href: c.href, available: available,
+      cta: 'Beli sekarang →', ctaOff: 'Stok habis'
+    });
+  }
+
+  function groupCard(g) {
+    var badge = g.any_stock
+      ? '<span class="badge ok">Tersedia</span>'
+      : '<span class="badge bad">Stok kosong</span>';
+    var variantLabels = (g.variants || []).map(function (v) {
+      return v.variant_label;
+    }).join(' · ');
+    return pcard({
+      cls: 'g', brand: g.name, badge: badge, title: g.name,
+      blurb: g.blurb || '', meta: variantLabels,
+      sold: g.sold_count || 0,
+      priceHtml: '<small>mulai</small> ' + rp(g.min_price),
+      href: g.slug, available: !!g.any_stock,
+      cta: 'Lihat varian →', ctaOff: 'Stok kosong'
+    });
+  }
+
+  function renderCatalog() {
+    var box = document.getElementById('catalog');
+    if (!box) return;
     var cats = CATALOG.categories.length
       ? CATALOG.categories
-      : CATALOG.groups.map(function (g) { return g.category; })
-          .filter(function (c, i, a) { return a.indexOf(c) === i; });
-    box.innerHTML = cats.map(function (cat) {
+      : ['Streaming', 'AI', 'Musik', 'Editing & Desain', 'Lainnya'];
+    var html = cats.map(function (cat) {
+      var mains = ['netflix', 'muse-reff', 'muse-acc']
+        .map(function (id) { return CATALOG.byId[id]; })
+        .filter(function (p) {
+          return p && p.category === cat && MAIN_CARDS[p.id];
+        });
       var groups = CATALOG.groups.filter(function (g) {
         return g.category === cat;
+      }).sort(function (a, b) {
+        if (!!a.any_stock !== !!b.any_stock) {
+          return a.any_stock ? -1 : 1;
+        }
+        return (b.sold_count || 0) - (a.sold_count || 0);
       });
-      if (!groups.length) return '';
-      var cards = groups.map(function (g) {
-        var badge = g.any_stock
-          ? '<span class="badge ok">Tersedia</span>'
-          : '<span class="badge bad">Stok kosong</span>';
-        var sold = g.sold_count > 0
-          ? '<span class="sold">' + Math.floor(g.sold_count)
-            .toLocaleString('id-ID') + ' terjual</span>' : '';
-        var variantLabels = (g.variants || []).map(function (v) {
-          return esc(v.variant_label);
-        }).join(' · ');
-        return '<article class="product g">' +
-          '<div class="row between"><span class="group-emoji">'
-          + esc(g.emoji || '🛒') + '</span>' + badge + '</div>' +
-          '<div><h3>' + esc(g.name) + '</h3>' +
-          '<p class="muted" style="margin-top:8px">' + esc(g.blurb || '')
-          + '</p>' +
-          (variantLabels
-            ? '<p class="dim" style="font-size:.85rem;margin-top:6px">'
-              + variantLabels + '</p>' : '') + '</div>' +
-          '<div class="row between wrapf" style="margin-top:auto"><div>' +
-          '<div class="price price-sm"><small>mulai</small> '
-          + rp(g.min_price) + '</div>' + sold + '</div>' +
-          '<a class="btn btn-primary" href="' + esc(g.slug)
-          + '">Lihat varian →</a></div></article>';
-      }).join('');
+      if (!mains.length && !groups.length) return '';
+      var cards = mains.map(mainCard).join('')
+        + groups.map(groupCard).join('');
       return '<div class="catalog-cat"><h3 class="catalog-cat-title">'
         + (CATEGORY_EMOJI[cat] || '🛍️') + ' ' + esc(cat) + '</h3>'
-        + '<div class="grid-4">' + cards + '</div></div>';
+        + '<div class="catalog-grid">' + cards + '</div></div>';
     }).join('');
+    box.innerHTML = html
+      || '<p class="muted">Produk belum bisa dimuat. '
+      + 'Periksa koneksi internet kamu lalu muat ulang halaman ini.</p>';
   }
 
   /* SnK varian (live dari API, sudah tersanitasi di backend)
