@@ -376,3 +376,27 @@ html{scroll-padding-top:88px}
 .modal-x{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:10px;border:1px solid var(--line-2);background:none;color:var(--muted);font-size:1.2rem;cursor:pointer;line-height:1}
 .modal-x:hover{color:var(--text)}
 @media (max-width:640px){.modal{padding:0}.modal-card{border-radius:20px 20px 0 0;margin-top:auto;max-height:88vh;overflow-y:auto;padding:24px 20px}}
+
+/* ---- Katalog grup (produk varian) ---- */
+.catalog-cat{margin-top:44px}
+.catalog-cat-title{font-size:1.35rem;margin-bottom:18px;display:flex;align-items:center;gap:10px}
+.product.g{padding:26px;gap:16px}
+.product.g::before{background:radial-gradient(420px 220px at 20% 0,rgba(200,255,46,.14),transparent 70%)}
+.product.g h3{font-size:1.3rem}
+.group-emoji{font-size:1.7rem;line-height:1}
+.price-sm{font-size:1.45rem}
+.price-sm small{font-size:.82rem}
+.variant-list{display:grid;gap:10px;margin-top:12px}
+.variant-pill{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--surface-2);cursor:pointer;transition:.15s;color:var(--text)}
+.variant-pill:hover{border-color:rgba(200,255,46,.45)}
+.variant-pill.on{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 3px var(--accent-soft)}
+.variant-pill:disabled{opacity:.45;cursor:not-allowed}
+.variant-pill .v-label{font-weight:700;font-size:.95rem}
+.variant-pill .v-stock{display:block;font-size:.78rem;color:var(--dim);font-weight:600;margin-top:2px}
+.variant-pill .v-price{font-weight:800;white-space:nowrap}
+.pd-cover.g{background:radial-gradient(500px 300px at 85% 10%,rgba(200,255,46,.28),transparent 70%),linear-gradient(160deg,#141a05,#111114 70%)}
+.pd-cover .group-emoji-lg{font-size:3rem;line-height:1}
+@media (max-width:640px){
+  .catalog-cat{margin-top:36px}
+  .variant-pill{padding:12px 14px}
+}

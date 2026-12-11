@@ -83,11 +83,24 @@
     var b = ORDER_BADGE[status] || ["plain", status];
     return '<span class="badge ' + b[0] + '">' + esc(b[1]) + "</span>";
   }
+  var PRODUCT_NAMES = {};
+  var productNamesPromise = null;
+  function loadProductNames() {
+    if (!productNamesPromise) {
+      productNamesPromise = api("/api/products").then(function (d) {
+        (d.products || []).forEach(function (pr) {
+          PRODUCT_NAMES[pr.id] = pr.name;
+        });
+      }).catch(function () { /* fallback label di orderProduct */ });
+    }
+    return productNamesPromise;
+  }
   function orderProduct(p) {
     if (p.product_id === "netflix") return "Netflix 4K × " + p.qty;
     if (p.product_id === "vidio") return "Vidio Platinum Mobile 1B × " + p.qty;
     if (p.product_id === "muse-acc") return "Muse ACC + 31B × " + p.qty;
-    return "Reff Muse AI × " + p.qty;
+    if (p.product_id === "muse-reff") return "Reff Muse AI × " + p.qty;
+    return (PRODUCT_NAMES[p.product_id] || p.product_id) + " × " + p.qty;
   }
   function orderBuyer(p) {
     return esc(p.buyer_phone || p.buyer_email || p.buyer_name || "-");
@@ -177,6 +190,16 @@
            (pembelian reff ditutup sementara oleh health guard). */
         var supWarn = $("#dash-supplier-warn");
         if (supWarn) supWarn.style.display = s.supplier_available === false ? "" : "none";
+        var pwBal = $("#dash-primeware-balance");
+        if (pwBal) {
+          pwBal.textContent = (typeof s.primeware_balance === "number")
+            ? rp(s.primeware_balance) : "—";
+        }
+        var pwWarn = $("#dash-primeware-warn");
+        if (pwWarn) {
+          pwWarn.style.display = (typeof s.primeware_balance === "number"
+            && s.primeware_balance < 50000) ? "" : "none";
+        }
       }).catch(function () {
         var grid = $("#dash-revenue") && $("#dash-revenue").closest(".grid-4");
         if (!grid) return;
@@ -195,7 +218,7 @@
     var loadDashRecent = function () {
       var tb = $("#dash-recent-body");
       if (tb) tb.innerHTML = '<tr><td colspan="7" class="muted">Memuat…</td></tr>';
-      api("/api/admin/orders?limit=5").then(function (d) {
+      loadProductNames().then(function () { return api("/api/admin/orders?limit=5"); }).then(function (d) {
         if (!tb) return;
         tb.innerHTML = d.orders.map(function (o) {
           return "<tr><td><span class=\"mono\">" + esc(o.reference) + "</span></td><td>" + esc(orderProduct(o)) + "</td><td>" + orderBuyer(o) + "</td><td>" + esc((o.payment_method || "").toUpperCase()) + "</td><td>" + rp(o.total) + "</td><td>" + orderBadge(o.status) + (o.demo ? ' <span class="badge plain">Demo</span>' : "") + "</td><td>" + fmtTime(o.created_at) + "</td></tr>";
@@ -453,7 +476,7 @@
     if (filterEl) filterEl.addEventListener("change", renderOrders);
     var loadOrders = function () {
       ordersBody.innerHTML = '<tr><td colspan="7" class="muted">Memuat…</td></tr>';
-      api("/api/admin/orders?limit=50").then(function (d) {
+      loadProductNames().then(function () { return api("/api/admin/orders?limit=50"); }).then(function (d) {
         allOrders = d.orders || [];
         renderOrders();
         if (allOrders.length) showDetail(allOrders[0].reference);
@@ -592,17 +615,20 @@
     var stockLabel = function (p) {
       if (p.kind === "reff") return '<span class="badge ok">Tersedia</span>';
       var n = (typeof p.available_real === "number") ? p.available_real : 0;
-      var unit = (p.kind === "account" || p.id === "vidio") ? " akun" : " profile";
+      var unit = (p.kind === "account" || p.kind === "variant" || p.id === "vidio") ? " akun" : " profile";
       if (n <= 0) return '<span class="badge bad">Habis</span>';
       var cls = ((p.id === "netflix" || p.id === "vidio") && n <= 3) ? "warn" : "ok";
       return '<span class="badge ' + cls + '">' + n + unit + "</span>";
     };
     var renderProducts = function () {
       productsBody.innerHTML = allProducts.map(function (p) {
+        var priceCell = (p.kind === "variant")
+          ? '<span class="muted" style="font-size:.88rem">Otomatis · margin 35% dari modal Primeware</span>'
+          : '<div class="row" style="gap:8px"><input class="input mono" type="text" inputmode="numeric" value="' + p.price + '" data-price-input="' + esc(p.id) + '" style="width:130px" autocomplete="off"><button class="btn btn-primary btn-sm" data-save-price="' + esc(p.id) + '" type="button">Simpan</button></div>';
         return "<tr><td><b>" + esc(p.name) + '</b><div class="dim" style="font-size:.8rem">' + esc(p.id) + "</div></td>"
           + "<td><b>" + rp(p.price) + "</b></td>"
           + "<td>" + (p.sold_count || 0) + "</td><td>" + stockLabel(p) + "</td>"
-          + '<td><div class="row" style="gap:8px"><input class="input mono" type="text" inputmode="numeric" value="' + p.price + '" data-price-input="' + esc(p.id) + '" style="width:130px" autocomplete="off"><button class="btn btn-primary btn-sm" data-save-price="' + esc(p.id) + '" type="button">Simpan</button></div></td></tr>';
+          + "<td>" + priceCell + "</td></tr>";
       }).join("") || '<tr><td colspan="5" class="muted">Belum ada produk.</td></tr>';
     };
     var loadProducts = function () {
