@@ -531,3 +531,14 @@ html{scroll-padding-top:88px}
   .variant-list.durations .v-label{font-size:.95rem}
   .variant-list.durations .v-stock{font-size:.72rem}
 }
+
+/* Seksi "Ready Sekarang" (beranda, 13 Des 2026): highlight produk
+   berstok tepat di bawah hero, sebelum banner promo dan kategori.
+   Jarak lebih rapat dari .section biasa supaya hero -> Ready ->
+   promo -> kategori mengalir tanpa lubang besar. */
+.ready-now{padding:44px 0 40px}
+.ready-now .section-head{margin-bottom:28px}
+@media (max-width:640px){
+  .ready-now{padding:32px 0 28px}
+  .ready-now .section-head{margin-bottom:20px}
+}

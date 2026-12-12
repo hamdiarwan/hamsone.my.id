@@ -270,6 +270,7 @@
         && !document.getElementById('catalog')) return;
     fetchProducts().then(function (data) {
       renderCatalog();
+      renderReady();
       var byId = {};
       (data.products || []).forEach(function (p) { byId[p.id] = p; });
       /* Harga (price dari /api/products): elemen [data-price-for]
@@ -834,6 +835,7 @@
         && !document.getElementById('catalog')) return;
     fetchProducts().then(function (data) {
       renderCatalog();
+      renderReady();
       var byId = {};
       (data.products || []).forEach(function (p) { byId[p.id] = p; });
       /* Harga (price dari /api/products): elemen [data-price-for]
@@ -1208,7 +1210,7 @@
   var GROUP_CARD = {
     netflix: { brand: 'NETFLIX', title: 'Netflix Premium 4K' }
   };
-  function groupCard(g) {
+  function groupCard(g, readyPrice) {
     var badge = g.any_stock
       ? '<span class="badge ok">Tersedia</span>'
       : '<span class="badge bad">Stok kosong</span>';
@@ -1221,10 +1223,73 @@
       badge: badge, title: over.title || g.name,
       blurb: g.blurb || '', meta: variantLabels,
       sold: g.sold_count || 0,
-      priceHtml: '<small>mulai</small> ' + rp(g.min_price),
+      priceHtml: '<small>mulai</small> '
+        + rp(typeof readyPrice === 'number' ? readyPrice : g.min_price),
       href: g.slug, available: !!g.any_stock,
       cta: 'Lihat varian →', ctaOff: 'Stok kosong'
     });
+  }
+
+  /* ---- Beranda: seksi "Ready Sekarang" ----
+     Highlight produk yang stoknya tersedia saat ini juga, tepat
+     di bawah hero, supaya pembeli tidak perlu mencari mana yang
+     bisa dibeli. Prioritas: Netflix, Reff Muse AI, Muse ACC,
+     lalu produk ready lain urut terjual terbanyak; maksimal 8
+     kartu. Dinamis dari /api/products: stok habis = hilang dari
+     seksi ini (tetap tampil di kategorinya), restock = muncul
+     lagi. Nol ready = seksi disembunyikan total. Harga grup =
+     varian termurah yang READY (min_price API adalah termurah
+     keseluruhan, bisa jadi varian yang stoknya kosong). */
+  function groupReadyPrice(g) {
+    var prices = (g.variants || []).filter(function (v) {
+      return typeof v.available_real === 'number'
+        && v.available_real > 0 && typeof v.price === 'number';
+    }).map(function (v) { return v.price; });
+    return prices.length ? Math.min.apply(null, prices) : null;
+  }
+  function mainReady(p) {
+    if (!p) return false;
+    /* Maintenance supplier = pembelian ditutup = tidak ready. */
+    if (p.supplier_available === false) return false;
+    if (p.id === 'muse-reff') return true;
+    /* ACC: available_real null = belum diketahui (fail-open,
+       sama seperti badge kartu kategori); 0 = stok habis. */
+    return p.available_real !== 0;
+  }
+  function renderReady() {
+    var section = document.getElementById('ready');
+    var grid = document.getElementById('ready-grid');
+    if (!section || !grid) return;
+    var items = [];
+    CATALOG.groups.forEach(function (g) {
+      var price = groupReadyPrice(g);
+      if (price === null) return;
+      items.push({
+        prio: g.slug === 'netflix' ? 0 : 3,
+        sold: g.sold_count || 0,
+        html: groupCard(g, price)
+      });
+    });
+    [['muse-reff', 1], ['muse-acc', 2]].forEach(function (pair) {
+      var p = CATALOG.byId[pair[0]];
+      if (mainReady(p) && MAIN_CARDS[p.id]) {
+        items.push({
+          prio: pair[1], sold: p.sold_count || 0, html: mainCard(p)
+        });
+      }
+    });
+    items.sort(function (a, b) {
+      if (a.prio !== b.prio) return a.prio - b.prio;
+      return b.sold - a.sold;
+    });
+    items = items.slice(0, 8);
+    if (!items.length) {
+      section.hidden = true;
+      grid.innerHTML = '';
+      return;
+    }
+    grid.innerHTML = items.map(function (i) { return i.html; }).join('');
+    section.hidden = false;
   }
 
   function renderCatalog() {
