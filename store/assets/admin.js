@@ -746,7 +746,7 @@
             var sub = "Omzet " + rp(p.revenue) + " · Modal " + rp(p.cost || 0);
             if (p.unrecorded_orders) sub += " · " + p.unrecorded_orders + " modal tidak tercatat";
             if (p.problem_orders) sub += " · " + p.problem_orders + " bermasalah";
-            return "<tr><td><b>" + esc(p.name) + '</b><div class="muted" style="font-size:.78rem">'
+            return "<tr><td><b>" + esc(p.name) + '</b><div class="muted" style="font-size:.78rem;white-space:normal">'
               + esc(sub) + "</div></td><td>" + p.qty + "</td><td>" + rpSigned(p.profit) + "</td></tr>";
           }).join("") || '<tr><td colspan="3" class="muted">Belum ada penjualan lunas di rentang ini.</td></tr>';
         }
