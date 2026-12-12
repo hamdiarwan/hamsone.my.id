@@ -1223,8 +1223,13 @@
       badge: badge, title: over.title || g.name,
       blurb: g.blurb || '', meta: variantLabels,
       sold: g.sold_count || 0,
+      /* readyPrice hanya sah bila angka positif. Penjaga ini penting:
+         pemanggilan lewat Array.map menyuntikkan index (0,1,2,...)
+         sebagai argumen kedua — tanpa penjaga, harga kartu tampil
+         "mulai Rp0/Rp1/Rp2" (bug 13 Des 2026). */
       priceHtml: '<small>mulai</small> '
-        + rp(typeof readyPrice === 'number' ? readyPrice : g.min_price),
+        + rp(typeof readyPrice === 'number' && readyPrice > 0
+          ? readyPrice : g.min_price),
       href: g.slug, available: !!g.any_stock,
       cta: 'Lihat varian →', ctaOff: 'Stok kosong'
     });
@@ -1313,8 +1318,16 @@
         return (b.sold_count || 0) - (a.sold_count || 0);
       });
       if (!mains.length && !groups.length) return '';
+      /* JANGAN groups.map(groupCard): map mengirim index sebagai
+         argumen kedua groupCard (readyPrice) sehingga harga kartu
+         kategori tampil Rp0/Rp1/Rp2 sesuai urutan kartu. */
       var cards = mains.map(mainCard).join('')
-        + groups.map(groupCard).join('');
+        + groups.map(function (g) {
+          /* Harga kartu kategori = varian ready termurah bila ada
+             stok (sama seperti seksi Ready); grup kosong total
+             jatuh ke min_price lewat penjaga di groupCard. */
+          return groupCard(g, groupReadyPrice(g));
+        }).join('');
       return '<div class="catalog-cat"><h3 class="catalog-cat-title">'
         + (CATEGORY_EMOJI[cat] || '🛍️') + ' ' + esc(cat) + '</h3>'
         + '<div class="catalog-grid">' + cards + '</div></div>';
