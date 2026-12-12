@@ -520,10 +520,13 @@ html{scroll-padding-top:88px}
 .variant-list.durations{grid-template-columns:1fr 1fr}
 .variant-list.durations .variant-pill:last-child{grid-column:1/-1}
 .variant-list.durations .variant-pill{min-height:64px}
-.variant-list.durations .v-label{font-size:1rem}
+.variant-list.durations .v-label{font-size:1rem;white-space:nowrap}
+.variant-list.durations .v-stock{white-space:nowrap}
 .variant-list.durations .variant-pill.on .v-price{color:var(--accent)}
 @media (max-width:640px){
   .variant-list.durations{gap:8px}
   .variant-list.durations .variant-pill{padding:12px;gap:8px;min-height:60px}
-  .variant-list.durations .v-price{font-size:.92rem}
+  .variant-list.durations .v-price{font-size:.9rem}
+  .variant-list.durations .v-label{font-size:.95rem}
+  .variant-list.durations .v-stock{font-size:.72rem}
 }
