@@ -664,12 +664,17 @@
     loadProducts();
   }
 
-  // ---- Halaman laporan (pemasukan harian) ----
+  // ---- Halaman laporan (penghasilan bersih harian) ----
   var reportChart = $("#report-chart");
   if (reportChart) {
     var reportDays = 14;
+    var rpSigned = function (n) {
+      n = Number(n) || 0;
+      return n < 0 ? "-Rp" + Math.abs(n).toLocaleString("id-ID") : rp(n);
+    };
     var rpShort = function (n) {
       n = Number(n) || 0;
+      if (n < 0) return "-" + rpShort(-n);
       if (n >= 999500) {
         var v = n / 1000000;
         var r = v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
@@ -691,42 +696,63 @@
     var loadReport = function () {
       reportChart.innerHTML = '<p class="muted">Memuat…</p>';
       var tb = $("#report-table-body");
-      if (tb) tb.innerHTML = '<tr><td colspan="3" class="muted">Memuat…</td></tr>';
+      if (tb) tb.innerHTML = '<tr><td colspan="4" class="muted">Memuat…</td></tr>';
       var pb = $("#report-products-body");
       if (pb) pb.innerHTML = '<tr><td colspan="3" class="muted">Memuat…</td></tr>';
       return api("/api/admin/report?days=" + reportDays).then(function (r) {
         var days = r.per_day || [];
         var max = 0;
-        days.forEach(function (d) { if (d.revenue > max) max = d.revenue; });
+        days.forEach(function (d) { if (Math.abs(d.profit || 0) > max) max = Math.abs(d.profit || 0); });
         reportChart.innerHTML = days.map(function (d) {
-          var h = d.revenue === 0 ? 3 : Math.max(8, Math.round(d.revenue / max * 140));
-          var tip = fmtDayLong(d.date) + " · " + d.orders + " pesanan · " + rp(d.revenue);
+          var profit = d.profit || 0;
+          var h = profit === 0 || max === 0 ? 3 : Math.max(8, Math.round(Math.abs(profit) / max * 140));
+          var tip = fmtDayLong(d.date) + " · " + d.orders + " pesanan · bersih " + rpSigned(profit)
+            + " · omzet " + rp(d.profit_revenue || 0) + " · modal " + rp(d.cost || 0);
           return '<div class="rpt-col" title="' + esc(tip) + '">'
-            + '<div class="rpt-val">' + esc(rpShort(d.revenue)) + "</div>"
-            + '<div class="rpt-bar' + (d.revenue === 0 ? " zero" : "") + '" style="height:' + h + 'px"></div>'
+            + '<div class="rpt-val">' + esc(rpShort(profit)) + "</div>"
+            + '<div class="rpt-bar' + (profit === 0 ? " zero" : "") + '" style="height:' + h + 'px'
+            + (profit < 0 ? ";background:#e5484d" : "") + '"></div>'
             + '<div class="rpt-date">' + esc(fmtDayShort(d.date)) + "</div></div>";
         }).join("");
         var setText = function (id, t) { var el = $(id); if (el) el.textContent = t; };
-        setText("#report-total-revenue", rp(r.total_revenue));
+        setText("#report-total-profit", rpSigned(r.total_profit));
+        setText("#report-omzet-modal",
+          "Omzet " + rp(r.total_profit_revenue) + " · Modal " + rp(r.total_cost));
         setText("#report-total-orders", r.total_orders);
-        setText("#report-avg", rp(Math.round((r.total_revenue || 0) / (r.days || 1))));
+        setText("#report-avg", rpSigned(Math.round((r.total_profit || 0) / (r.days || 1))));
         setText("#report-range-label", r.days + " hari terakhir");
         setText("#report-foot-orders", r.total_orders);
-        setText("#report-foot-revenue", rp(r.total_revenue));
+        setText("#report-foot-profit", rpSigned(r.total_profit));
+        setText("#report-foot-revenue", rp(r.total_profit_revenue));
+        var notes = [];
+        if (r.unrecorded_orders) {
+          notes.push(r.unrecorded_orders + " pesanan modal tidak tercatat (omzet "
+            + rp(r.unrecorded_revenue) + ") tidak masuk penghasilan bersih.");
+        }
+        if (r.problem_orders) {
+          notes.push(r.problem_orders + " pesanan bermasalah (omzet "
+            + rp(r.problem_revenue) + ") tidak masuk penghasilan bersih — cek refund manual.");
+        }
+        setText("#report-notes", notes.join(" "));
         if (tb) {
           tb.innerHTML = days.slice().reverse().map(function (d) {
-            return "<tr><td>" + esc(fmtDayLong(d.date)) + "</td><td>" + d.orders + "</td><td>" + rp(d.revenue) + "</td></tr>";
+            return "<tr><td>" + esc(fmtDayLong(d.date)) + "</td><td>" + d.orders + "</td><td>"
+              + rpSigned(d.profit) + "</td><td>" + rp(d.profit_revenue || 0) + "</td></tr>";
           }).join("");
         }
         if (pb) {
           var byp = r.by_product || [];
           pb.innerHTML = byp.map(function (p) {
-            return "<tr><td><b>" + esc(p.name) + "</b></td><td>" + p.qty + "</td><td>" + rp(p.revenue) + "</td></tr>";
+            var sub = "Omzet " + rp(p.revenue) + " · Modal " + rp(p.cost || 0);
+            if (p.unrecorded_orders) sub += " · " + p.unrecorded_orders + " modal tidak tercatat";
+            if (p.problem_orders) sub += " · " + p.problem_orders + " bermasalah";
+            return "<tr><td><b>" + esc(p.name) + '</b><div class="muted" style="font-size:.78rem">'
+              + esc(sub) + "</div></td><td>" + p.qty + "</td><td>" + rpSigned(p.profit) + "</td></tr>";
           }).join("") || '<tr><td colspan="3" class="muted">Belum ada penjualan lunas di rentang ini.</td></tr>';
         }
       }).catch(function () {
         reportChart.innerHTML = '<p class="muted">' + loadErrorHtml("Gagal memuat laporan. Periksa koneksi lalu muat ulang.", "report") + "</p>";
-        if (tb) tb.innerHTML = '<tr><td colspan="3" class="muted">Gagal memuat.</td></tr>';
+        if (tb) tb.innerHTML = '<tr><td colspan="4" class="muted">Gagal memuat.</td></tr>';
       });
     };
     reloadHandlers["report"] = loadReport;
