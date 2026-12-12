@@ -8,7 +8,7 @@
   var WA_ADMIN = 'https://wa.me/6281289002318';
 
   var PRODUCTS = {
-    netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 23000, max: 5, group: 'netflix', emoji: '🎬' },
+    netflix: { name: 'Netflix 30 Hari', unit: 'profile', price: 23000, max: 5, group: 'netflix', emoji: '🎬' },
     vidio: { name: 'Vidio Platinum Mobile 1B', unit: 'akun', price: 18000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
     'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 }
@@ -29,7 +29,7 @@
           CATALOG.byId[p.id] = p;
           if (p.kind === 'variant') {
             PRODUCTS[p.id] = {
-              name: p.name, unit: p.id === 'netflix' ? 'profile' : 'akun', price: p.price,
+              name: p.name, unit: p.group === 'netflix' ? 'profile' : 'akun', price: p.price,
               max: p.max_qty || 5, group: p.group, emoji: p.emoji
             };
           }
@@ -574,11 +574,570 @@
     'Editing & Desain': '🎨', 'Lainnya': '🧩'
   };
   var MAIN_CARDS = {
-    netflix: {
-      brand: 'NETFLIX', cls: 'brand-netflix', href: 'netflix', unit: 'profile',
-      blurb: '1 profile sharing 2 user (1P2U), kualitas 4K UHD + HDR, durasi 30 hari.',
-      meta: 'Garansi mengikuti SnK · HP, laptop, Smart TV'
-    },
+    'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
+    'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 }
+  };
+  /* Kode referral Muse AI: selalu tepat 6 huruf/angka kapital
+     (keputusan user 1 Des 2026 — link tidak lagi diterima). Satu
+     konstanta supaya aturan ini gampang diubah di satu tempat. */
+  /* Katalog live dari /api/products (produk utama + grup varian).
+     Varian didaftarkan ke PRODUCTS supaya checkout/pembayaran/
+     sukses/cek pesanan mengenal nama, harga, dan batas qty-nya.
+     Harga tetap live dari API, tidak ada hardcode varian. */
+  var CATALOG = { byId: {}, groups: [], categories: [] };
+  var catalogPromise = null;
+  function fetchProducts() {
+    if (!catalogPromise) {
+      catalogPromise = api('/api/products').then(function (data) {
+        (data.products || []).forEach(function (p) {
+          CATALOG.byId[p.id] = p;
+          if (p.kind === 'variant') {
+            PRODUCTS[p.id] = {
+              name: p.name, unit: p.group === 'netflix' ? 'profile' : 'akun', price: p.price,
+              max: p.max_qty || 5, group: p.group, emoji: p.emoji
+            };
+          }
+        });
+        CATALOG.groups = data.groups || [];
+        CATALOG.categories = data.categories || [];
+        return data;
+      });
+    }
+    return catalogPromise;
+  }
+  var REFF_CODE_RE = /^[A-Z0-9]{6}$/;
+  var STATUS = {
+    pending: ['Menunggu pembayaran', 'warn'],
+    paid: ['Selesai', 'ok'],
+    paid_unfulfilled: ['Lunas — hubungi admin', 'warn'],
+    expired: ['Kedaluwarsa', 'bad'],
+    cancelled: ['Dibatalkan', 'bad'],
+    failed: ['Gagal', 'bad']
+  };
+
+  /* Biaya layanan QRIS dibebankan ke pembeli (fee_bearer=customer,
+     disetel di dashboard BeliBayar 30 Nov 2026): 0,7% untuk nominal
+     di bawah Rp100.000, 0,71% mulai Rp100.000. BeliBayar memakai
+     GROSS-UP, bukan base + ceil(base x rate): total kotor yang
+     dibayar = ceil(total / (1 - rate)), fee = gross - total.
+     Tier rate diambil dari total dasar (base); perilaku tepat di
+     batas tier (total = Rp100.000) belum terverifikasi di gateway.
+     Terverifikasi cocok dengan gateway: 1x reff Rp1.800 -> gross
+     Rp1.813 (fee 13); 2x reff Rp3.600 -> Rp3.626 (fee 26);
+     100x reff Rp180.000 -> Rp181.288 (fee 1.288);
+     1x Netflix Rp24.000 -> Rp24.170 (fee 170);
+     2x Netflix Rp48.000 -> Rp48.339 (fee 339).
+     Angka di checkout ini estimasi; yang tampil di halaman
+     pembayaran adalah angka persis dari BeliBayar (payment.amount
+     = total kotor yang harus dibayar). */
+  function qrisFee(total) {
+    var rate = total < 100000 ? 0.007 : 0.0071;
+    return Math.ceil(total / (1 - rate)) - total;
+  }
+  function qrisRateLabel(total) {
+    return total < 100000 ? '0,7%' : '0,71%';
+  }
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function rp(n) { return 'Rp' + Number(n || 0).toLocaleString('id-ID'); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  var params = new URLSearchParams(location.search);
+
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).format(new Date(ts * 1000)) + ' WIB';
+    } catch (e) {
+      return new Date(ts * 1000).toLocaleString('id-ID');
+    }
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    if (!opts.signal && typeof AbortController !== 'undefined') {
+      var ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      setTimeout(function () { ctrl.abort(); }, 15000);
+    }
+    return fetch(API + path, opts).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          var msg = (data && data.detail) || ('HTTP ' + res.status);
+          if (msg && typeof msg === 'object') msg = msg.error || 'stok_tidak_cukup';
+          throw new Error(msg);
+        }
+        return data;
+      });
+    }).catch(function (err) {
+      if (err instanceof TypeError || (err && err.name === 'AbortError')) throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet kamu lalu coba lagi.');
+      throw err;
+    });
+  }
+
+  /* ---- Email pembeli (sessionStorage) ----
+     Kontrak backend baru: GET /api/orders/{ref} dan /refresh
+     mengembalikan respons LENGKAP (PII + deliveries) hanya bila ?email=
+     cocok dengan buyer_email; tanpa email yang cocok, respons
+     TEREDUKSI (tanpa buyer_*, tanpa deliveries — tapi tetap membawa
+     payments/QR, jadi halaman pembayaran tidak pernah diblokir).
+     Email disimpan di sessionStorage (bukan localStorage): cukup hidup
+     selama sesi belanja, tidak menempel permanen di perangkat. */
+  var BUYER_EMAIL_KEY = 'hs_buyer_email';
+  function getBuyerEmail() {
+    try { return sessionStorage.getItem(BUYER_EMAIL_KEY) || ''; } catch (e) { return ''; }
+  }
+  function setBuyerEmail(email) {
+    try {
+      if (email) sessionStorage.setItem(BUYER_EMAIL_KEY, email);
+      else sessionStorage.removeItem(BUYER_EMAIL_KEY);
+    } catch (e) { /* storage tidak tersedia: lanjut tanpa email */ }
+  }
+  /* Tambah ?email=<tersimpan> ke path /api/orders/... bila ada email
+     tersimpan. Path lain (produk, voucher, recent-orders) tidak disentuh. */
+  function orderPath(path) {
+    var email = getBuyerEmail();
+    if (!email) return path;
+    return path + (path.indexOf('?') >= 0 ? '&' : '?') + 'email=' + encodeURIComponent(email);
+  }
+
+  function showErr(box, msg) {
+    if (!box) return;
+    box.textContent = msg;
+    box.classList.add('on');
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function loadingHtml(text) {
+    return '<div class="card pad-lg center"><div class="spin"></div><p class="muted">' + esc(text || 'Memuat…') + '</p></div>';
+  }
+
+  function statusBadge(status) {
+    var s = STATUS[status] || [status, ''];
+    return '<span class="badge ' + s[1] + '">' + esc(s[0]) + '</span>';
+  }
+
+  function productName(id) {
+    if (PRODUCTS[id] && PRODUCTS[id].name) return PRODUCTS[id].name;
+    if (CATALOG.byId[id]) return CATALOG.byId[id].name;
+    return id;
+  }
+
+  /* Halaman produk per product_id (dipakai link "Ganti pesanan" /
+     "Pesan lagi" di pembayaran, sukses, dan cek pesanan). */
+  function productPage(id) {
+    if (id === 'netflix') return 'netflix';
+    if (id === 'vidio') return 'vidio';
+    if (id === 'muse-acc') return 'muse-acc';
+    if (id === 'muse-reff') return 'muse-ai';
+    /* Varian: halaman grupnya (mis. capcut-7-hari -> capcut). */
+    var p = CATALOG.byId[id] || PRODUCTS[id];
+    if (p && p.group) return p.group;
+    return './#produk';
+  }
+
+  /* Voucher pada respons order: backend mengirim field voucher
+     (objek {code, discount_pct, discount_amount}) atau field datar
+     voucher_code / discount_amount. Dua bentuk ditangani supaya
+     tampilan tidak pecah bila backend memakai salah satunya. */
+  function voucherOf(order) {
+    if (!order) return null;
+    var v = order.voucher;
+    if (v && typeof v === 'object') {
+      return { code: v.code || v.voucher_code || '', pct: v.discount_pct, amount: v.discount_amount };
+    }
+    if (order.voucher_code || order.discount_amount) {
+      return { code: order.voucher_code || '', pct: order.discount_pct, amount: order.discount_amount };
+    }
+    return null;
+  }
+
+  /* Link/tombol beli yang masih .is-disabled tidak boleh bisa diklik.
+     pointer-events:none di CSS hanya menahan klik mouse; Enter lewat
+     keyboard tetap memicu click, jadi cegah juga di sini. */
+  document.addEventListener('click', function (e) {
+    var dis = e.target.closest ? e.target.closest('a.is-disabled, button.is-disabled') : null;
+    if (dis) e.preventDefault();
+  });
+
+  /* Link nav/footer ke halaman yang sedang dibuka: jangan reload penuh
+     (kedip/glitch + lompat ke atas), tapi scroll halus ke atas saja. */
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('.nav-links a, .footer-in a') : null;
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) === '#') return;
+    var u;
+    try { u = new URL(href, location.href); } catch (err) { return; }
+    if (u.hash) return;
+    var here = location.pathname.replace(/\/$/, '');
+    var there = u.pathname.replace(/\/$/, '');
+    if (u.origin === location.origin && there === here) {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  /* Modal reseller: klik "Reseller" (nav, footer, kartu beranda) buka
+     popup berisi keuntungan, syarat, dan tombol daftar WA — tanpa
+     pindah halaman. */
+  function closeResellerModal() {
+    var m = document.getElementById('reseller-modal');
+    if (!m) return;
+    m.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+  document.addEventListener('click', function (e) {
+    var open = e.target.closest ? e.target.closest('[data-open-reseller]') : null;
+    if (open) {
+      e.preventDefault();
+      var m = document.getElementById('reseller-modal');
+      if (!m) return;
+      m.classList.add('open');
+      document.body.style.overflow = 'hidden';
+      var nav = document.getElementById('nav');
+      if (nav) nav.classList.remove('open');
+      return;
+    }
+    var close = e.target.closest ? e.target.closest('[data-close-reseller]') : null;
+    if (close) closeResellerModal();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeResellerModal();
+  });
+
+  /* Salin (untuk konten yang dirender dinamis; yang statis sudah diurus app.js) */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-copy]') : null;
+    if (!b) return;
+    var text = b.getAttribute('data-copy') || '';
+    function done() {
+      var o = b.textContent; b.textContent = 'Tersalin';
+      setTimeout(function () { b.textContent = o; }, 1200);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, done);
+    } else { done(); }
+  });
+
+  /* ---- Stok live di badge produk (index, netflix, muse-ai) ---- */
+  function initStock() {
+    var badges = $$('[data-stock-for]');
+    if (!badges.length && !$$('[data-buy-for]').length
+        && !document.getElementById('catalog')) return;
+    fetchProducts().then(function (data) {
+      renderCatalog();
+      var byId = {};
+      (data.products || []).forEach(function (p) { byId[p.id] = p; });
+      /* Harga (price dari /api/products): elemen [data-price-for]
+         diisi harga live supaya harga yang diubah dari admin langsung
+         tampil di kartu produk & halaman produk, bukan cuma di
+         checkout. Hardcode di HTML hanya fallback sebelum JS jalan
+         atau saat API gagal. Sekalian sinkronkan PRODUCTS supaya
+         hitungan JS lain pakai harga live. */
+      $$('[data-price-for]').forEach(function (el) {
+        var p = byId[el.getAttribute('data-price-for')];
+        if (!p || typeof p.price !== 'number') return;
+        if (PRODUCTS[p.id]) PRODUCTS[p.id].price = p.price;
+        /* Total di halaman produk: data-total menyimpan harga satuan
+           yang dipakai app.js (qty x data-total). Sinkronkan juga
+           supaya total ikut harga live, bukan hardcode lama. */
+        if (el.hasAttribute('data-total')) {
+          el.setAttribute('data-total', String(p.price));
+          var qtyInput = $('.qty input');
+          var q = qtyInput ? (parseInt(qtyInput.value, 10) || 1) : 1;
+          el.textContent = rp(q * p.price);
+          return;
+        }
+        var small = el.querySelector('small');
+        if (small) {
+          el.innerHTML = rp(p.price) + ' <small>/ ' + (PRODUCTS[p.id] ? PRODUCTS[p.id].unit : '') + '</small>';
+        } else {
+          el.textContent = rp(p.price);
+        }
+      });
+      /* Jumlah terjual (sold_count dari /api/products): elemen
+         [data-sold-for] hidden di HTML; hanya tampil bila API
+         mengirim sold_count > 0. API lama / nilai 0 = tetap
+         hidden, tanpa placeholder rusak. Angka dari API, bukan
+         hardcode. */
+      $$('[data-sold-for]').forEach(function (el) {
+        var p = byId[el.getAttribute('data-sold-for')];
+        var n = p ? p.sold_count : null;
+        if (typeof n !== 'number' || n <= 0) return;
+        el.textContent = Math.floor(n).toLocaleString('id-ID') + ' terjual';
+        el.hidden = false;
+      });
+      badges.forEach(function (el) {
+        var p = byId[el.getAttribute('data-stock-for')];
+        if (!p) return;
+        if (p.id === 'netflix') {
+          if (p.available_real > 0) {
+            el.className = 'badge ok';
+            el.textContent = 'Stok ' + p.available_real + ' profile';
+          } else {
+            el.className = 'badge bad';
+            el.textContent = 'Stok habis';
+          }
+        } else if (p.id === 'vidio') {
+          if (p.available_real > 0) {
+            el.className = 'badge ok';
+            el.textContent = 'Stok ' + p.available_real + ' akun';
+          } else {
+            el.className = 'badge bad';
+            el.textContent = 'Stok habis';
+          }
+        } else if (p.id === 'muse-acc') {
+          /* available_real null = stok belum diketahui (fail-open:
+             anggap tersedia, backend jadi backstop). */
+          if (typeof p.available_real === 'number' && p.available_real === 0) {
+            el.className = 'badge bad';
+            el.textContent = 'Stok habis';
+          } else if (typeof p.available_real === 'number' && p.available_real > 0) {
+            el.className = 'badge ok';
+            el.textContent = 'Stok ' + p.available_real + ' akun';
+          } else {
+            el.className = 'badge ok';
+            el.textContent = 'Tersedia';
+          }
+        } else if (p.kind === 'variant') {
+          if (p.available_real > 0) {
+            el.className = 'badge ok';
+            el.textContent = 'Stok ' + p.available_real + ' akun';
+          } else {
+            el.className = 'badge bad';
+            el.textContent = 'Stok kosong';
+          }
+        } else {
+          el.className = 'badge ok';
+          el.textContent = 'Tersedia';
+        }
+      });
+      $$('[data-buy-for]').forEach(function (btn) {
+        var p = byId[btn.getAttribute('data-buy-for')];
+        if (!p) return;
+        if (p.id === 'netflix' && p.available_real <= 0) {
+          btn.classList.add('is-disabled');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.textContent = 'Stok habis';
+          var note = $('#stock-note');
+          if (note) note.hidden = false;
+        } else if (p.id === 'netflix') {
+          /* Stok dikonfirmasi tersedia: aktifkan tombol yang sejak
+             first paint nonaktif. */
+          btn.classList.remove('is-disabled');
+          btn.removeAttribute('aria-disabled');
+        } else if (p.id === 'vidio' && p.available_real <= 0) {
+          /* Sama seperti Netflix: Vidio berbasis stok, tombol
+             nonaktif saat stok habis. */
+          btn.classList.add('is-disabled');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.textContent = 'Stok habis';
+          var vidioNote = $('#stock-note');
+          if (vidioNote) vidioNote.hidden = false;
+        } else if (p.id === 'vidio') {
+          btn.classList.remove('is-disabled');
+          btn.removeAttribute('aria-disabled');
+        } else if (p.id === 'muse-acc' && p.available_real === 0) {
+          /* Reff sengaja tidak masuk sini: available_real 0 dari API
+             untuk reff BUKAN stok habis. */
+          btn.classList.add('is-disabled');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.textContent = 'Stok habis';
+          var accNote = $('#stock-note');
+          if (accNote) accNote.hidden = false;
+        } else if (p.id === 'muse-acc') {
+          btn.classList.remove('is-disabled');
+          btn.removeAttribute('aria-disabled');
+        } else if (p.kind === 'variant' && p.available_real <= 0) {
+          btn.classList.add('is-disabled');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.textContent = 'Stok kosong';
+        } else if (p.kind === 'variant') {
+          btn.classList.remove('is-disabled');
+          btn.removeAttribute('aria-disabled');
+        }
+      });
+    }).catch(function () {
+      /* API tidak terjangkau: jangan tampilkan klaim stok apa pun.
+         Badge Netflix jadi netral, tombol beli tetap nonaktif —
+         checkout juga butuh API, jadi tidak ada pembelian yang lolos. */
+      var catalogBox = document.getElementById('catalog');
+      if (catalogBox) {
+        catalogBox.innerHTML = '<p class="muted">Produk belum bisa '
+          + 'dimuat. Periksa koneksi internet kamu lalu muat ulang '
+          + 'halaman ini.</p>';
+      }
+      badges.forEach(function (el) {
+        if (el.getAttribute('data-stock-for') === 'netflix' || el.getAttribute('data-stock-for') === 'vidio') {
+          el.className = 'badge';
+          el.textContent = 'Stok tidak diketahui';
+        }
+      });
+    });
+  }
+
+  /* ---- Social proof: "Baru saja dibeli" (beranda) ----
+     Kartu di-render dari /api/recent-orders (pembelian asli saja,
+     nama sudah disamarkan di backend). Section ber-hidden sampai
+     fetch pertama berhasil dan orders tidak kosong; fetch gagal
+     atau orders kosong = section tetap hidden. */
+  function relTime(ts) {
+    var diff = Math.max(0, Math.floor(Date.now() / 1000) - (ts || 0));
+    if (diff < 5 * 60) return 'baru saja';
+    if (diff < 60 * 60) return Math.floor(diff / 60) + ' menit lalu';
+    if (diff < 24 * 3600) return Math.floor(diff / 3600) + ' jam lalu';
+    if (diff < 48 * 3600) return 'kemarin';
+    return Math.floor(diff / (24 * 3600)) + ' hari lalu';
+  }
+
+  var recentAnimated = false;
+  function fetchRecent() {
+    var list = document.getElementById('recent-list');
+    if (!list) return;
+    api('/api/recent-orders').then(function (data) {
+      var orders = (data && data.orders) || [];
+      if (!orders.length) return; /* tetap hidden */
+      var cardsHtml = orders.map(function (o) {
+        var initial = o.channel === 'telegram' ? 'T' : (o.name || '?').charAt(0).toUpperCase();
+        return '<article class="recent-card' + (recentAnimated ? ' in' : '') + '">' +
+          '<span class="recent-ava" aria-hidden="true">' + esc(initial) + '</span>' +
+          '<div><b>' + esc(o.name) + '</b> <span class="recent-verified">✓ Terverifikasi</span>' +
+          '<div class="muted" style="font-size:.9rem">membeli ' + esc(o.product) + ' ×' + Number(o.qty || 1) + '</div>' +
+          '<div class="recent-time">' + esc(relTime(o.created_at)) + '</div></div></article>';
+      }).join('');
+      /* Gandakan isi sekali agar marquee bisa berputar tanpa lompat */
+      list.innerHTML = cardsHtml + cardsHtml;
+      startRecentAuto();
+      var section = document.getElementById('recent');
+      if (section) section.hidden = false;
+      if (recentAnimated) return; /* re-fetch: render ulang tanpa animasi */
+      recentAnimated = true;
+      var cards = $$('.recent-card', list);
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            var idx = cards.indexOf(entry.target);
+            setTimeout(function () { entry.target.classList.add('in'); }, idx * 90);
+            io.unobserve(entry.target);
+          });
+        }, { threshold: 0.2 });
+        cards.forEach(function (c) { io.observe(c); });
+      } else {
+        cards.forEach(function (c) { c.classList.add('in'); });
+      }
+    }).catch(function () { /* gagal: section tetap hidden */ });
+  }
+
+  /* ---- Marquee halus + geser mouse "Baru saja dibeli" ----
+     Kartu digandakan sekali saat render agar putarannya mulus tanpa
+     lompat saat balik ke awal. Gerak kontinu ±50px/detik; jeda 6 detik
+     setelah disentuh/diseret, dan diam kalau section tidak terlihat
+     atau tab tidak aktif. Mouse bisa menyeret baris (tanpa menyeleksi
+     teks); sentuhan tetap pakai swipe bawaan.
+     Penggeraknya setInterval (bukan requestAnimationFrame): rAF
+     di-throttle browser sampai nyaris berhenti di beberapa kondisi,
+     sementara interval tetap jalan (min. 1Hz) — dengan dt dari jam
+     dinding, kecepatannya tetap ±50px/detik di semua kondisi. */
+  var recentTimer = null;
+  var recentLastMs = 0;
+  var recentSetW = 0;
+  var recentPausedUntil = 0;
+  var recentAutoWired = false;
+  var recentDragging = false;
+  function recentTick() {
+    var list = document.getElementById('recent-list');
+    if (!list) { if (recentTimer) { clearInterval(recentTimer); recentTimer = null; } return; }
+    var now = Date.now();
+    if (document.hidden || recentDragging || now < recentPausedUntil) {
+      recentLastMs = now; /* jangan menumpuk dt selama jeda */
+      return;
+    }
+    var r = list.getBoundingClientRect();
+    if (r.bottom >= 0 && r.top <= window.innerHeight &&
+        list.scrollWidth > list.clientWidth + 4) {
+      if (recentSetW <= 0) {
+        /* Section sempat hidden saat start — ukur ulang begitu terlihat */
+        var cs = list.querySelectorAll('.recent-card');
+        recentSetW = (cs.length > 1)
+          ? cs[Math.floor(cs.length / 2)].offsetLeft - cs[0].offsetLeft
+          : 0;
+      }
+      /* dt dari JAM DINDING (Date.now): kecepatan berbasis waktu
+         nyata, bukan jumlah frame. */
+      var dt = Math.min(1000, now - (recentLastMs || now));
+      var next = list.scrollLeft + dt * 0.05;
+      if (recentSetW > 0) next %= recentSetW;
+      list.scrollLeft = next;
+    }
+    recentLastMs = now;
+  }
+  function startRecentAuto() {
+    var list = document.getElementById('recent-list');
+    if (!list) return;
+    /* Lebar satu set kartu (jarak kartu pertama ke kartu pertama
+       set ganda) — titik putar marquee yang mulus. */
+    var cards = list.querySelectorAll('.recent-card');
+    recentSetW = (cards.length > 1)
+      ? cards[Math.floor(cards.length / 2)].offsetLeft - cards[0].offsetLeft
+      : 0;
+    if (recentTimer) return; /* loop sudah jalan */
+    recentLastMs = 0;
+    recentTimer = setInterval(recentTick, 25);
+    if (recentAutoWired) return;
+    recentAutoWired = true;
+    /* Jeda 6 detik setelah disentuh / scroll manual */
+    ['pointerdown', 'wheel', 'touchstart'].forEach(function (ev) {
+      list.addEventListener(ev, function () {
+        recentPausedUntil = Date.now() + 6000;
+      }, { passive: true });
+    });
+    /* Geser pakai mouse: tahan + seret */
+    var dragX = 0, dragScroll = 0;
+    list.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      recentDragging = true;
+      dragX = e.clientX;
+      dragScroll = list.scrollLeft;
+      list.classList.add('dragging');
+      list.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    list.addEventListener('pointermove', function (e) {
+      if (!recentDragging || e.pointerType !== 'mouse') return;
+      list.scrollLeft = dragScroll - (e.clientX - dragX);
+    });
+    function endDrag() {
+      if (!recentDragging) return;
+      recentDragging = false;
+      list.classList.remove('dragging');
+      recentPausedUntil = Date.now() + 6000;
+    }
+    list.addEventListener('pointerup', endDrag);
+    list.addEventListener('pointercancel', endDrag);
+  }
+
+  /* ---- Beranda: katalog per kategori ----
+     Semua produk (utama + grup varian) dirender dari /api/products
+     dengan satu komponen kartu yang sama: banner aspect ratio
+     tetap, tinggi kartu seragam, tipografi satu keluarga font.
+     Kategori: Streaming (Netflix, Disney+, YouTube), AI (Reff,
+     ACC, Gemini), Musik, Editing & Desain, Lainnya. Produk utama
+     di depan kategorinya; grup yang berstok & laris di depan.
+     API gagal = pesan muat ulang, tanpa klaim harga/stok palsu. */
+  var CATEGORY_EMOJI = {
+    'Streaming': '🎬', 'AI': '🤖', 'Musik': '🎵',
+    'Editing & Desain': '🎨', 'Lainnya': '🧩'
+  };
+  var MAIN_CARDS = {
     'muse-reff': {
       brand: 'Muse AI', cls: 'brand-muse', href: 'muse-ai', unit: 'reff',
       blurb: 'Tambah referral ke akun Muse AI kamu, bebas mau berapa.',
@@ -646,6 +1205,9 @@
     });
   }
 
+  var GROUP_CARD = {
+    netflix: { brand: 'NETFLIX', title: 'Netflix Premium 4K' }
+  };
   function groupCard(g) {
     var badge = g.any_stock
       ? '<span class="badge ok">Tersedia</span>'
@@ -653,8 +1215,10 @@
     var variantLabels = (g.variants || []).map(function (v) {
       return v.variant_label;
     }).join(' · ');
+    var over = GROUP_CARD[g.slug] || {};
     return pcard({
-      cls: 'brand-' + g.slug, brand: g.name, badge: badge, title: g.name,
+      cls: 'brand-' + g.slug, brand: over.brand || g.name,
+      badge: badge, title: over.title || g.name,
       blurb: g.blurb || '', meta: variantLabels,
       sold: g.sold_count || 0,
       priceHtml: '<small>mulai</small> ' + rp(g.min_price),
@@ -670,14 +1234,13 @@
       ? CATALOG.categories
       : ['Streaming', 'AI', 'Musik', 'Editing & Desain', 'Lainnya'];
     var html = cats.map(function (cat) {
-      var mains = ['netflix', 'muse-reff', 'muse-acc']
+      var mains = ['muse-reff', 'muse-acc']
         .map(function (id) { return CATALOG.byId[id]; })
         .filter(function (p) {
           return p && p.category === cat && MAIN_CARDS[p.id];
         });
       var groups = CATALOG.groups.filter(function (g) {
-        /* Netflix kartu utama, bukan kartu grup terpisah. */
-        return g.category === cat && g.slug !== 'netflix';
+        return g.category === cat;
       }).sort(function (a, b) {
         if (!!a.any_stock !== !!b.any_stock) {
           return a.any_stock ? -1 : 1;
@@ -723,6 +1286,9 @@
     if (!list || !link || !qtyInput) return;
     var selected = null;
     var group = null;
+    var unit = document.body.getAttribute('data-unit') || 'akun';
+    var defaultVariant = document.body
+      .getAttribute('data-default-variant') || '';
 
     /* Seksi SnK disisipkan sebelum total/tombol beli di panel beli,
        isinya mengikuti varian terpilih. Baris klaim garansi selalu
@@ -764,7 +1330,7 @@
       qtyInput.value = q;
       var priceEl = document.getElementById('buy-price');
       if (priceEl) {
-        priceEl.innerHTML = rp(selected.price) + ' <small>/ akun</small>';
+        priceEl.innerHTML = rp(selected.price) + ' <small>/ ' + unit + '</small>';
       }
       var specPrice = document.getElementById('spec-price');
       if (specPrice) specPrice.textContent = rp(selected.price);
@@ -777,7 +1343,7 @@
       if (badge) {
         if (stock > 0) {
           badge.className = 'badge ok';
-          badge.textContent = 'Stok ' + stock + ' akun';
+          badge.textContent = 'Stok ' + stock + ' ' + unit;
         } else {
           badge.className = 'badge bad';
           badge.textContent = 'Stok kosong';
@@ -786,7 +1352,7 @@
       var hint = document.getElementById('stock-hint');
       if (hint) {
         if (stock > 0 && stock < 5) {
-          hint.textContent = 'Stok tersisa ' + stock + ' akun';
+          hint.textContent = 'Stok tersisa ' + stock + ' ' + unit;
           hint.hidden = false;
         } else {
           hint.hidden = true;
@@ -870,7 +1436,7 @@
           + ' data-variant="' + esc(v.id) + '">'
           + '<span><span class="v-label">' + esc(v.variant_label)
           + '</span><span class="v-stock">'
-          + (stock > 0 ? 'Stok ' + stock + ' akun' : 'Stok kosong')
+          + (stock > 0 ? 'Stok ' + stock + ' ' + unit : 'Stok kosong')
           + '</span></span>'
           + '<span class="v-price">' + rp(v.price) + '</span></button>';
       }).join('');
@@ -884,6 +1450,8 @@
         });
       });
       selected = group.variants.filter(function (v) {
+        return v.id === defaultVariant && v.available_real > 0;
+      })[0] || group.variants.filter(function (v) {
         return v.available_real > 0;
       })[0] || group.variants[0];
       sync();
@@ -1780,7 +2348,7 @@
   /* ---- Hero: kartu melayang mengikuti produk aktif ---- */
   var HERO_ORDER = ['netflix', 'vidio', 'muse-reff', 'muse-acc'];
   var HERO_FLOATS = {
-    'netflix': {cls:'n', brand:'NETFLIX', brandCls:'brand-n', badge:'4K UHD', badgeCls:'plain', unit:'/ profile', desc:'Premium Shared 1P2U · Garansi mengikuti SnK'},
+    'netflix': {cls:'n', brand:'NETFLIX', brandCls:'brand-n', badge:'4K UHD', badgeCls:'plain', unit:'/ profile', desc:'Pilihan durasi 3/7/30/60/90 hari · Garansi mengikuti SnK'},
     'vidio': {cls:'v', brand:'VIDIO', brandCls:'brand-v', badge:'Mobile 1B', badgeCls:'plain', unit:'/ akun', desc:'Platinum Mobile · Garansi 25–30 hari'},
     'muse-reff': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'Reff', badgeCls:'plain lime', unit:'/ reff', desc:'Tinggal kirim link referral kamu'},
     'muse-acc': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 31B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'}
@@ -1819,7 +2387,6 @@
     setInterval(fetchRecent, 5 * 60 * 1000);
   }
   var page = document.body.getAttribute('data-page');
-  if (page === 'product-netflix') initProductPage('netflix');
   if (page === 'product-vidio') initProductPage('vidio');
   if (page === 'product-reff') initProductPage('muse-reff');
   if (page === 'product-acc') initProductPage('muse-acc');

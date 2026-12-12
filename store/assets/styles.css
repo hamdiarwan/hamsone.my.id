@@ -514,3 +514,16 @@ html{scroll-padding-top:88px}
 .pcard-foot>div{min-width:0}
 .pcard-foot .btn{width:100%;flex:none}
 .pcard-price{white-space:normal;overflow-wrap:anywhere}
+
+/* Pemilih durasi Netflix: grid 2 kolom rapi (5 varian), pill
+   terakhir melebar penuh. Label + stok kiri, harga kanan. */
+.variant-list.durations{grid-template-columns:1fr 1fr}
+.variant-list.durations .variant-pill:last-child{grid-column:1/-1}
+.variant-list.durations .variant-pill{min-height:64px}
+.variant-list.durations .v-label{font-size:1rem}
+.variant-list.durations .variant-pill.on .v-price{color:var(--accent)}
+@media (max-width:640px){
+  .variant-list.durations{gap:8px}
+  .variant-list.durations .variant-pill{padding:12px;gap:8px;min-height:60px}
+  .variant-list.durations .v-price{font-size:.92rem}
+}
