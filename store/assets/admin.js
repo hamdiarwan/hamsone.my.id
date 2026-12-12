@@ -310,21 +310,14 @@
     if (searchEl) searchEl.addEventListener("input", renderStock);
     var filterEl = $("#stock-filter");
     if (filterEl) filterEl.addEventListener("change", renderStock);
-    /* Format baris stok per produk: Netflix = email|password|profile|pin,
-       Vidio = email|password (tanpa profile/PIN). Petunjuk + placeholder
-       mengikuti produk yang dipilih di #stock-product. */
+    /* Stok manual hanya Vidio = email|password (tanpa profile/PIN).
+       Netflix stoknya live otomatis, tidak ditambah manual. */
     var stockProductSel = $("#stock-product");
     var stockFormatHint = $("#stock-format-hint");
     var stockLinesTa = $("#stock-lines");
     var syncStockFormat = function () {
-      var pid = stockProductSel ? stockProductSel.value : "netflix";
-      if (pid === "vidio") {
-        if (stockFormatHint) stockFormatHint.textContent = "Format: email|password";
-        if (stockLinesTa) stockLinesTa.placeholder = "email|password\nakun1@contoh.com|rahasia123";
-      } else {
-        if (stockFormatHint) stockFormatHint.textContent = "Format: email|password|nama profile|PIN";
-        if (stockLinesTa) stockLinesTa.placeholder = "email|password|nama profile|PIN\nakun1@contoh.com|rahasia|User 1|1234\nakun1@contoh.com|rahasia|User 2|5678";
-      }
+      if (stockFormatHint) stockFormatHint.textContent = "Format: email|password. Netflix stoknya live otomatis, tidak ditambah manual.";
+      if (stockLinesTa) stockLinesTa.placeholder = "email|password\nakun1@contoh.com|rahasia123";
     };
     if (stockProductSel) stockProductSel.addEventListener("change", syncStockFormat);
     syncStockFormat();
@@ -335,8 +328,8 @@
         var ta = $("#stock-lines");
         var lines = ta.value.split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
         if (!lines.length) return;
-        var pid = stockProductSel ? stockProductSel.value : "netflix";
-        var unit = pid === "vidio" ? "akun" : "profile";
+        var pid = stockProductSel ? stockProductSel.value : "vidio";
+        var unit = "akun";
         var btn = addForm.querySelector("button[type=submit]");
         var note = $("#stock-add-note");
         btn.disabled = true; btn.textContent = "Menyimpan…";
@@ -615,7 +608,7 @@
     var stockLabel = function (p) {
       if (p.kind === "reff") return '<span class="badge ok">Tersedia</span>';
       var n = (typeof p.available_real === "number") ? p.available_real : 0;
-      var unit = (p.kind === "account" || p.kind === "variant" || p.id === "vidio") ? " akun" : " profile";
+      var unit = (p.id === "netflix") ? " profile" : " akun";
       if (n <= 0) return '<span class="badge bad">Habis</span>';
       var cls = ((p.id === "netflix" || p.id === "vidio") && n <= 3) ? "warn" : "ok";
       return '<span class="badge ' + cls + '">' + n + unit + "</span>";

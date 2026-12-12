@@ -8,7 +8,7 @@
   var WA_ADMIN = 'https://wa.me/6281289002318';
 
   var PRODUCTS = {
-    netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 24000, max: 999 },
+    netflix: { name: 'Netflix Premium 4K Shared', unit: 'profile', price: 23000, max: 5, group: 'netflix', emoji: '🎬' },
     vidio: { name: 'Vidio Platinum Mobile 1B', unit: 'akun', price: 18000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
     'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 }
@@ -29,7 +29,7 @@
           CATALOG.byId[p.id] = p;
           if (p.kind === 'variant') {
             PRODUCTS[p.id] = {
-              name: p.name, unit: 'akun', price: p.price,
+              name: p.name, unit: p.id === 'netflix' ? 'profile' : 'akun', price: p.price,
               max: p.max_qty || 5, group: p.group, emoji: p.emoji
             };
           }
@@ -576,8 +576,8 @@
   var MAIN_CARDS = {
     netflix: {
       brand: 'NETFLIX', cls: 'brand-netflix', href: 'netflix', unit: 'profile',
-      blurb: '1 profile pribadi dengan PIN, kualitas 4K UHD + HDR.',
-      meta: 'Garansi 25–30 hari · HP, laptop, Smart TV'
+      blurb: '1 profile sharing 2 user (1P2U), kualitas 4K UHD + HDR, durasi 30 hari.',
+      meta: 'Garansi mengikuti SnK · HP, laptop, Smart TV'
     },
     'muse-reff': {
       brand: 'Muse AI', cls: 'brand-muse', href: 'muse-ai', unit: 'reff',
@@ -676,7 +676,8 @@
           return p && p.category === cat && MAIN_CARDS[p.id];
         });
       var groups = CATALOG.groups.filter(function (g) {
-        return g.category === cat;
+        /* Netflix kartu utama, bukan kartu grup terpisah. */
+        return g.category === cat && g.slug !== 'netflix';
       }).sort(function (a, b) {
         if (!!a.any_stock !== !!b.any_stock) {
           return a.any_stock ? -1 : 1;
@@ -963,6 +964,16 @@
     if (productId === 'netflix' || productId === 'vidio' || productId === 'muse-acc') {
       api('/api/products').then(function (data) {
         var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
+        /* SnK Netflix live (tersanitasi backend) di panel beli. */
+        if (productId === 'netflix' && found) {
+          var snkBox = document.getElementById('snk-box');
+          var snkBody = document.getElementById('snk-body');
+          var snkHtml = termsHtml(found.terms);
+          if (snkBox && snkBody && snkHtml) {
+            snkBody.innerHTML = snkHtml;
+            snkBox.hidden = false;
+          }
+        }
         if (!found || typeof found.available_real !== 'number') return;
         effectiveMax = Math.max(1, Math.min(PRODUCTS[productId].max, found.available_real));
         qtyInput.max = effectiveMax;
@@ -1066,17 +1077,17 @@
       var discount = voucher ? Math.round(subtotal * voucher.discount_pct / 100) : 0;
       var total = subtotal - discount;
       var fee = qrisFee(total);
-      var ico = isVariant
-        ? '<div class="ico" style="margin:0">' + esc(product.emoji || base.emoji || '🛒') + '</div>'
-        : productId === 'netflix'
+      var ico = productId === 'netflix'
         ? '<div class="ico" style="margin:0;background:rgba(229,9,20,.15);color:var(--netflix);font-weight:800">N</div>'
+        : isVariant
+        ? '<div class="ico" style="margin:0">' + esc(product.emoji || base.emoji || '🛒') + '</div>'
         : productId === 'vidio'
         ? '<div class="ico" style="margin:0;background:rgba(46,124,246,.15);color:var(--vidio);font-weight:800">V</div>'
         : '<div class="ico" style="margin:0;background:rgba(139,92,246,.15);color:var(--muse);font-weight:800">M</div>';
       summaryBox.innerHTML =
         '<div class="row" style="gap:14px">' + ico + '<div><b>' + esc(product.name) + '</b>' +
         '<div class="dim" style="font-size:.84rem">' + qty + ' ' + product.unit +
-        (productId === 'netflix' || productId === 'vidio' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : isVariant ? (product.store_warranty_days ? ' · Garansi toko ' + product.store_warranty_days + ' hari' : ' · Garansi mengikuti SnK') : '') + '</div></div></div>' +
+        (productId === 'vidio' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : isVariant ? (product.store_warranty_days ? ' · Garansi toko ' + product.store_warranty_days + ' hari' : ' · Garansi mengikuti SnK') : '') + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
         (voucher ? '<div class="kv"><span>Diskon voucher (' + esc(voucher.code) + ')</span><span>−' + rp(discount) + '</span></div>' : '') +
@@ -1769,7 +1780,7 @@
   /* ---- Hero: kartu melayang mengikuti produk aktif ---- */
   var HERO_ORDER = ['netflix', 'vidio', 'muse-reff', 'muse-acc'];
   var HERO_FLOATS = {
-    'netflix': {cls:'n', brand:'NETFLIX', brandCls:'brand-n', badge:'4K UHD', badgeCls:'plain', unit:'/ profile', desc:'Premium Shared · Garansi 25–30 hari'},
+    'netflix': {cls:'n', brand:'NETFLIX', brandCls:'brand-n', badge:'4K UHD', badgeCls:'plain', unit:'/ profile', desc:'Premium Shared 1P2U · Garansi mengikuti SnK'},
     'vidio': {cls:'v', brand:'VIDIO', brandCls:'brand-v', badge:'Mobile 1B', badgeCls:'plain', unit:'/ akun', desc:'Platinum Mobile · Garansi 25–30 hari'},
     'muse-reff': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'Reff', badgeCls:'plain lime', unit:'/ reff', desc:'Tinggal kirim link referral kamu'},
     'muse-acc': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 31B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'}
