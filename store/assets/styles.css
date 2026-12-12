@@ -517,15 +517,16 @@ html{scroll-padding-top:88px}
 
 /* Pemilih durasi Netflix: grid 2 kolom rapi (5 varian), pill
    terakhir melebar penuh. Label + stok kiri, harga kanan. */
-.variant-list.durations{grid-template-columns:1fr 1fr}
+.variant-list.durations{grid-template-columns:repeat(2,minmax(0,1fr))}
 .variant-list.durations .variant-pill:last-child{grid-column:1/-1}
-.variant-list.durations .variant-pill{min-height:64px}
+.variant-list.durations .variant-pill{min-height:64px;min-width:0}
 .variant-list.durations .v-label{font-size:1rem;white-space:nowrap}
 .variant-list.durations .v-stock{white-space:nowrap}
 .variant-list.durations .variant-pill.on .v-price{color:var(--accent)}
 @media (max-width:640px){
   .variant-list.durations{gap:8px}
-  .variant-list.durations .variant-pill{padding:12px;gap:8px;min-height:60px}
+  .variant-list.durations .variant-pill{padding:12px;gap:2px;min-height:0;flex-direction:column;align-items:flex-start;justify-content:center}
+  .variant-list.durations .v-price{margin-top:4px}
   .variant-list.durations .v-price{font-size:.9rem}
   .variant-list.durations .v-label{font-size:.95rem}
   .variant-list.durations .v-stock{font-size:.72rem}
