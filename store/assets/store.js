@@ -316,7 +316,10 @@
         var p = byId[el.getAttribute('data-stock-for')];
         if (!p) return;
         if (p.id === 'netflix') {
-          if (p.available_real > 0) {
+          if (p.closed) {
+            el.className = 'badge warn';
+            el.textContent = 'Maintenance';
+          } else if (p.available_real > 0) {
             el.className = 'badge ok';
             el.textContent = 'Stok ' + p.available_real + ' profile';
           } else {
@@ -345,7 +348,10 @@
             el.textContent = 'Tersedia';
           }
         } else if (p.kind === 'variant') {
-          if (p.available_real > 0) {
+          if (p.closed) {
+            el.className = 'badge warn';
+            el.textContent = 'Maintenance';
+          } else if (p.available_real > 0) {
             el.className = 'badge ok';
             el.textContent = 'Stok ' + p.available_real + ' akun';
           } else {
@@ -363,9 +369,12 @@
         if (p.id === 'netflix' && p.available_real <= 0) {
           btn.classList.add('is-disabled');
           btn.setAttribute('aria-disabled', 'true');
-          btn.textContent = 'Stok habis';
+          btn.textContent = p.closed ? 'Maintenance' : 'Stok habis';
           var note = $('#stock-note');
-          if (note) note.hidden = false;
+          if (note) {
+            if (p.closed && p.closed_message) note.textContent = p.closed_message;
+            note.hidden = false;
+          }
         } else if (p.id === 'netflix') {
           /* Stok dikonfirmasi tersedia: aktifkan tombol yang sejak
              first paint nonaktif. */
@@ -396,7 +405,7 @@
         } else if (p.kind === 'variant' && p.available_real <= 0) {
           btn.classList.add('is-disabled');
           btn.setAttribute('aria-disabled', 'true');
-          btn.textContent = 'Stok kosong';
+          btn.textContent = p.closed ? 'Maintenance' : 'Stok kosong';
         } else if (p.kind === 'variant') {
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
@@ -881,7 +890,10 @@
         var p = byId[el.getAttribute('data-stock-for')];
         if (!p) return;
         if (p.id === 'netflix') {
-          if (p.available_real > 0) {
+          if (p.closed) {
+            el.className = 'badge warn';
+            el.textContent = 'Maintenance';
+          } else if (p.available_real > 0) {
             el.className = 'badge ok';
             el.textContent = 'Stok ' + p.available_real + ' profile';
           } else {
@@ -910,7 +922,10 @@
             el.textContent = 'Tersedia';
           }
         } else if (p.kind === 'variant') {
-          if (p.available_real > 0) {
+          if (p.closed) {
+            el.className = 'badge warn';
+            el.textContent = 'Maintenance';
+          } else if (p.available_real > 0) {
             el.className = 'badge ok';
             el.textContent = 'Stok ' + p.available_real + ' akun';
           } else {
@@ -928,9 +943,12 @@
         if (p.id === 'netflix' && p.available_real <= 0) {
           btn.classList.add('is-disabled');
           btn.setAttribute('aria-disabled', 'true');
-          btn.textContent = 'Stok habis';
+          btn.textContent = p.closed ? 'Maintenance' : 'Stok habis';
           var note = $('#stock-note');
-          if (note) note.hidden = false;
+          if (note) {
+            if (p.closed && p.closed_message) note.textContent = p.closed_message;
+            note.hidden = false;
+          }
         } else if (p.id === 'netflix') {
           /* Stok dikonfirmasi tersedia: aktifkan tombol yang sejak
              first paint nonaktif. */
@@ -961,7 +979,7 @@
         } else if (p.kind === 'variant' && p.available_real <= 0) {
           btn.classList.add('is-disabled');
           btn.setAttribute('aria-disabled', 'true');
-          btn.textContent = 'Stok kosong';
+          btn.textContent = p.closed ? 'Maintenance' : 'Stok kosong';
         } else if (p.kind === 'variant') {
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
@@ -1211,9 +1229,11 @@
     netflix: { brand: 'NETFLIX', title: 'Netflix Premium 4K' }
   };
   function groupCard(g, readyPrice) {
-    var badge = g.any_stock
-      ? '<span class="badge ok">Tersedia</span>'
-      : '<span class="badge bad">Stok kosong</span>';
+    var badge = g.closed
+      ? '<span class="badge warn">Maintenance</span>'
+      : g.any_stock
+        ? '<span class="badge ok">Tersedia</span>'
+        : '<span class="badge bad">Stok kosong</span>';
     var variantLabels = (g.variants || []).map(function (v) {
       return v.variant_label;
     }).join(' · ');
@@ -1231,7 +1251,8 @@
         + rp(typeof readyPrice === 'number' && readyPrice > 0
           ? readyPrice : g.min_price),
       href: g.slug, available: !!g.any_stock,
-      cta: 'Lihat varian →', ctaOff: 'Stok kosong'
+      cta: 'Lihat varian →',
+      ctaOff: g.closed ? 'Maintenance' : 'Stok kosong'
     });
   }
 
@@ -1256,6 +1277,7 @@
     if (!p) return false;
     /* Maintenance supplier = pembelian ditutup = tidak ready. */
     if (p.supplier_available === false) return false;
+    if (p.closed) return false;
     if (p.id === 'muse-reff') return true;
     /* ACC: available_real null = belum diketahui (fail-open,
        sama seperti badge kartu kategori); 0 = stok habis. */
@@ -1419,7 +1441,10 @@
       }
       var badge = document.getElementById('group-badge');
       if (badge) {
-        if (stock > 0) {
+        if (selected.closed) {
+          badge.className = 'badge warn';
+          badge.textContent = 'Maintenance';
+        } else if (stock > 0) {
           badge.className = 'badge ok';
           badge.textContent = 'Stok ' + stock + ' ' + unit;
         } else {
@@ -1447,8 +1472,13 @@
       } else {
         link.classList.add('is-disabled');
         link.setAttribute('aria-disabled', 'true');
-        link.textContent = 'Stok kosong';
-        if (note) note.hidden = false;
+        link.textContent = selected.closed ? 'Maintenance' : 'Stok kosong';
+        if (note) {
+          if (selected.closed && selected.closed_message) {
+            note.textContent = selected.closed_message;
+          }
+          note.hidden = false;
+        }
       }
       $$('.variant-pill', list).forEach(function (b) {
         b.classList.toggle('on',
@@ -1514,7 +1544,8 @@
           + ' data-variant="' + esc(v.id) + '">'
           + '<span><span class="v-label">' + esc(v.variant_label)
           + '</span><span class="v-stock">'
-          + (stock > 0 ? 'Stok ' + stock + ' ' + unit : 'Stok kosong')
+          + (v.closed ? 'Maintenance'
+            : stock > 0 ? 'Stok ' + stock + ' ' + unit : 'Stok kosong')
           + '</span></span>'
           + '<span class="v-price">' + rp(v.price) + '</span></button>';
       }).join('');
@@ -1831,6 +1862,15 @@
         if (isVariant && found.available_real === 0) {
           submitBtn.disabled = true;
           errBox.textContent = 'Stok varian ini sedang kosong. Coba varian lain atau cek lagi nanti.';
+          errBox.classList.add('on');
+        }
+        /* Guard tutup manual (mis. Netflix maintenance 14 Des 2026):
+           pesan netral dari API + tombol Bayar nonaktif. Backend
+           tetap penegak akhir (422 sebelum charge dibuat). */
+        if (found.closed) {
+          submitBtn.disabled = true;
+          errBox.textContent = found.closed_message
+            || 'Pembelian produk ini ditutup sementara, coba lagi nanti.';
           errBox.classList.add('on');
         }
       }
