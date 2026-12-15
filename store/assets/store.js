@@ -1180,9 +1180,12 @@
       : '<a class="btn btn-primary btn-sm is-disabled" '
         + 'aria-disabled="true" href="' + esc(o.href) + '">'
         + o.ctaOff + '</a>';
-    return '<article class="pcard">'
+    return '<article class="pcard reveal ' + o.cls + '" data-search="'
+      + esc((o.brand + ' ' + o.title + ' ' + (o.meta || ''))
+        .toLowerCase()) + '">'
       + '<div class="pcard-banner ' + o.cls + '">'
       + '<span class="pcard-brand">' + esc(o.brand) + '</span>'
+      + brandLogo(o.logo, 'pcard-logo')
       + o.badge + '</div>'
       + '<div class="pcard-body">'
       + '<h3>' + esc(o.title) + '</h3>'
@@ -1207,8 +1210,9 @@
       }
     } else if (typeof p.available_real === 'number'
         && p.available_real > 0) {
-      badge = '<span class="badge ok">Stok ' + p.available_real
-        + ' ' + c.unit + '</span>';
+      badge = '<span class="badge ok'
+        + (p.available_real <= 5 ? ' low' : '') + '">Stok '
+        + p.available_real + ' ' + c.unit + '</span>';
     } else if (p.available_real === null
         || typeof p.available_real === 'undefined') {
       badge = '<span class="badge ok">Tersedia</span>';
@@ -1217,7 +1221,8 @@
       available = false;
     }
     return pcard({
-      cls: c.cls, brand: c.brand, badge: badge, title: p.name,
+      cls: c.cls, logo: 'muse', brand: c.brand, badge: badge,
+      title: p.name,
       blurb: c.blurb, meta: c.meta, sold: p.sold_count || 0,
       priceHtml: rp(p.price) + ' <small>/ ' + c.unit + '</small>',
       href: c.href, available: available,
@@ -1229,17 +1234,24 @@
     netflix: { brand: 'NETFLIX', title: 'Netflix Premium 4K' }
   };
   function groupCard(g, readyPrice) {
+    var totalStock = (g.variants || []).reduce(function (sum, v) {
+      return sum + (typeof v.available_real === 'number'
+        && v.available_real > 0 ? v.available_real : 0);
+    }, 0);
     var badge = g.closed
       ? '<span class="badge warn">Maintenance</span>'
       : g.any_stock
-        ? '<span class="badge ok">Tersedia</span>'
+        ? (totalStock > 0 && totalStock <= 5
+          ? '<span class="badge warn low">Stok menipis</span>'
+          : '<span class="badge ok">Tersedia</span>')
         : '<span class="badge bad">Stok kosong</span>';
     var variantLabels = (g.variants || []).map(function (v) {
       return v.variant_label;
     }).join(' · ');
     var over = GROUP_CARD[g.slug] || {};
     return pcard({
-      cls: 'brand-' + g.slug, brand: over.brand || g.name,
+      cls: 'brand-' + g.slug, logo: g.slug,
+      brand: over.brand || g.name,
       badge: badge, title: over.title || g.name,
       blurb: g.blurb || '', meta: variantLabels,
       sold: g.sold_count || 0,
@@ -1317,6 +1329,7 @@
     }
     grid.innerHTML = items.map(function (i) { return i.html; }).join('');
     section.hidden = false;
+    observeReveal(grid);
   }
 
   function renderCatalog() {
@@ -1357,6 +1370,8 @@
     box.innerHTML = html
       || '<p class="muted">Produk belum bisa dimuat. '
       + 'Periksa koneksi internet kamu lalu muat ulang halaman ini.</p>';
+    observeReveal(box);
+    applySearch();
   }
 
   /* SnK varian (live dari API, sudah tersanitasi di backend)
@@ -1419,8 +1434,19 @@
       aside.insertBefore(claimLine, anchor);
     }
 
+    var firstSync = true;
     function sync() {
       if (!selected) return;
+      if (!firstSync) {
+        ['buy-price', 'buy-total', 'snk-box'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          el.classList.remove('swap');
+          void el.offsetWidth;
+          el.classList.add('swap');
+        });
+      }
+      firstSync = false;
       var stock = typeof selected.available_real === 'number'
         ? selected.available_real : 0;
       var maxQty = Math.max(1, Math.min(5, stock));
@@ -2454,6 +2480,7 @@
         var done = function () {
           var label = btn.textContent;
           btn.textContent = 'Disalin ✓';
+          toast('Kode ' + code + ' disalin');
           setTimeout(function () { btn.textContent = label; }, 2000);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2475,7 +2502,13 @@
     var f = HERO_FLOATS[p.id] || {cls:'g', brand:p.name, brandCls:'brand-m', badge:'', badgeCls:'plain', unit:p.kind === 'account' ? '/ akun' : p.kind === 'reff' ? '/ reff' : '', desc:''};
     var badge = f.badge ? '<span class="badge ' + f.badgeCls + '">' + f.badge + '</span>' : '';
     var desc = f.desc ? '<p class="muted" style="font-size:.86rem">' + f.desc + '</p>' : '';
-    return '<div class="float ' + f.cls + '"><div class="row between"><span class="' + f.brandCls + '">' + f.brand + '</span>' + badge + '</div><div class="big">' + rp(p.price) + ' <small>' + f.unit + '</small></div>' + desc + '</div>';
+    var logoSlug = p.id === 'netflix' ? 'netflix'
+      : p.id === 'vidio' ? 'vidio' : 'muse';
+    return '<div class="float ' + f.cls + '"><div class="row between"><span class="row" style="gap:10px">'
+      + brandLogo(logoSlug, 'float-logo')
+      + '<span class="' + f.brandCls + '">' + f.brand + '</span></span>'
+      + badge + '</div><div class="big">' + rp(p.price) + ' <small>'
+      + f.unit + '</small></div>' + desc + '</div>';
   }
   function initHeroFloats() {
     var art = document.querySelector('.hero-art');
@@ -2495,10 +2528,219 @@
     }).catch(function () { /* API gagal: biarkan 2 kartu bawaan HTML. */ });
   }
 
+  /* ---- Logo brand per produk (15 Des 2026) ----
+     SVG putih/monokrom sederhana sebagai penanda produk di banner
+     kartu + cover halaman produk. Bentuk dikenali (simbol brand),
+     yang tidak yakin bentuknya memakai monogram huruf rapi.
+     currentColor: warna diatur CSS (.pcard-logo/.pd-logo). */
+  function mono(t, size) {
+    return '<text x="12" y="17.5" text-anchor="middle" '
+      + 'font-family="inherit" font-weight="800" font-size="'
+      + (size || 15) + '" fill="currentColor">' + t + '</text>';
+  }
+  var BRAND_LOGOS = {
+    netflix: '<path fill="currentColor" d="M5.5 2.5h3.4l6.2 12.6V2.5h3.4v19h-3.4L8.9 8.9v12.6H5.5z"/>',
+    youtube: '<path fill="currentColor" fill-rule="evenodd" d="M21.6 7.2a2.8 2.8 0 0 0-2-2C17.9 4.8 12 4.8 12 4.8s-5.9 0-7.6.4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 2 12a29 29 0 0 0 .4 4.8 2.8 2.8 0 0 0 2 2c1.7.4 7.6.4 7.6.4s5.9 0 7.6-.4a2.8 2.8 0 0 0 2-2A29 29 0 0 0 22 12a29 29 0 0 0-.4-4.8ZM10 15.2V8.8L15.5 12Z"/>',
+    disney: mono('D+', 13),
+    spotify: '<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7.2 9.6c3.2-1 6.6-.8 9.5.7M7.7 12.6c2.7-.8 5.5-.6 8 .7M8.2 15.4c2.2-.6 4.4-.4 6.4.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+    capcut: '<path fill="currentColor" d="M15.8 3.2 8.4 12l7.4 8.8h4L12.4 12l7.4-8.8Z"/><path fill="currentColor" opacity=".55" d="M8.2 3.2 3 9.4v5.2l5.2 6.2h3.4L5.4 12l6.2-8.8Z"/>',
+    canva: mono('C', 17),
+    gemini: '<path fill="currentColor" d="M12 2c.7 5.8 4.2 9.3 10 10-5.8.7-9.3 4.2-10 10-.7-5.8-4.2-9.3-10-10 5.8-.7 9.3-4.2 10-10Z"/>',
+    gmail: '<path fill="currentColor" d="M3 5.5A1.5 1.5 0 0 1 4.5 4H6l6 5.2L18 4h1.5A1.5 1.5 0 0 1 21 5.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18Zm3.2 1.7V17h11.6V7.2L12 12.4Z"/>',
+    meitu: mono('M', 16),
+    picsart: mono('P', 16),
+    remini: '<path fill="currentColor" d="M12 3l1.7 4.6L18.5 9l-4.8 1.4L12 15l-1.7-4.6L5.5 9l4.8-1.4Z"/><path fill="currentColor" opacity=".6" d="M18.6 14.4l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9Z"/>',
+    scribd: mono('S', 16),
+    wink: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="8.6" cy="10" r="1.5" fill="currentColor"/><path d="M13.8 10h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 15.2c1.2 1.4 2.7 2.1 4.2 2.1s3-.7 4.2-2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    'vpn-hma': '<path fill="currentColor" d="M12 2.5 20 5.5v6c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10v-6Z"/><path fill="none" stroke="rgba(0,0,0,.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m8.8 12 2.2 2.2 4.2-4.4"/>',
+    zoom: '<rect x="2.5" y="6" width="13" height="12" rx="3.5" fill="currentColor"/><path fill="currentColor" d="M15.5 10.6 21.5 7v10l-6-3.6Z"/>',
+    muse: '<g fill="currentColor"><rect x="11" y="2.5" width="2" height="19" rx="1"/><rect x="11" y="2.5" width="2" height="19" rx="1" transform="rotate(45 12 12)"/><rect x="11" y="2.5" width="2" height="19" rx="1" transform="rotate(90 12 12)"/><rect x="11" y="2.5" width="2" height="19" rx="1" transform="rotate(135 12 12)"/></g>',
+    vidio: mono('V', 16)
+  };
+  function brandLogo(slug, cls) {
+    var inner = BRAND_LOGOS[slug];
+    if (!inner) return '';
+    return '<span class="' + cls + '" aria-hidden="true">'
+      + '<svg viewBox="0 0 24 24" focusable="false">' + inner
+      + '</svg></span>';
+  }
+
+  /* ---- Toast notifikasi kecil ----
+     Dedupe: pesan sama dalam 900ms tidak ditumpuk (handler salin
+     lama terdaftar dobel di file ini — toast tidak boleh dobel). */
+  var toastEl = null, toastTimer = null, toastLast = { msg: '', at: 0 };
+  function toast(msg) {
+    var now = Date.now();
+    if (toastLast.msg === msg && now - toastLast.at < 900) return;
+    toastLast = { msg: msg, at: now };
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'toast';
+      toastEl.setAttribute('role', 'status');
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    /* paksa reflow supaya transisi jalan lagi saat pesan berganti */
+    toastEl.classList.remove('on');
+    void toastEl.offsetWidth;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('on');
+    }, 2400);
+  }
+  /* Aksi salin generik ([data-copy]) ikut memunculkan toast;
+     penyalinannya sendiri tetap handler lama. */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-copy]') : null;
+    if (b) toast('Disalin ke clipboard');
+  });
+
+  /* ---- Reveal saat scroll (kartu & blok statis) ----
+     Transform/opacity saja; prefers-reduced-motion = langsung
+     tampil tanpa animasi (CSS juga mematikan transisinya). */
+  var revealIO = null;
+  function observeReveal(root) {
+    var els = $$('.reveal:not(.in)', root || document);
+    if (!els.length) return;
+    if (!('IntersectionObserver' in window)
+        || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      els.forEach(function (el) { el.classList.add('in'); });
+      return;
+    }
+    if (!revealIO) {
+      revealIO = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('in');
+            revealIO.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.08, rootMargin: '0px 0px -4% 0px' });
+    }
+    els.forEach(function (el) { revealIO.observe(el); });
+  }
+
+  /* ---- Pencarian produk (beranda) ----
+     Filter kartu kategori real-time berdasarkan nama/brand/meta.
+     Kosong = tampil semua. Kategori tanpa hasil disembunyikan;
+     nol hasil total = pesan rapi. Seksi Ready tidak disentuh. */
+  function applySearch() {
+    var input = document.getElementById('product-search');
+    var box = document.getElementById('catalog');
+    if (!input || !box) return;
+    var q = input.value.trim().toLowerCase();
+    var anyVisible = false;
+    $$('.catalog-cat', box).forEach(function (cat) {
+      var catVisible = false;
+      $$('.pcard', cat).forEach(function (card) {
+        var hay = card.getAttribute('data-search') || '';
+        var show = !q || hay.indexOf(q) >= 0;
+        card.hidden = !show;
+        if (show) { catVisible = true; anyVisible = true; }
+      });
+      cat.hidden = !catVisible;
+    });
+    var empty = document.getElementById('search-empty');
+    if (empty) empty.hidden = anyVisible || !q;
+    if (q) observeReveal(box);
+  }
+  function initSearch() {
+    var input = document.getElementById('product-search');
+    if (!input) return;
+    input.addEventListener('input', applySearch);
+  }
+
+  /* ---- Logo besar di cover halaman produk ---- */
+  function initPdLogo() {
+    var cover = document.querySelector('.pd-cover');
+    if (!cover || cover.querySelector('.pd-logo')) return;
+    var slug = document.body.getAttribute('data-group');
+    if (!slug) {
+      var m = cover.className.match(/brand-([a-z-]+)/);
+      slug = m ? m[1] : '';
+    }
+    var html = brandLogo(slug, 'pd-logo');
+    if (html) cover.insertAdjacentHTML('beforeend', html);
+  }
+
+  /* ---- Sticky buy bar (HP, halaman produk) ----
+     Cermin harga/total + tombol beli; hanya tampil di viewport
+     kecil (CSS). State mengikuti #buy-link & #buy-total lewat
+     MutationObserver supaya tidak perlu menyentuh sync() mana pun. */
+  function initStickyBar() {
+    var link = document.getElementById('buy-link');
+    if (!link || document.querySelector('.sticky-buy')) return;
+    var bar = document.createElement('div');
+    bar.className = 'sticky-buy';
+    bar.innerHTML = '<div class="sticky-buy-price">'
+      + '<small>Total</small><b id="sticky-buy-total">—</b></div>'
+      + '<a class="btn btn-primary" id="sticky-buy-link" href="#">'
+      + 'Beli sekarang</a>';
+    document.body.appendChild(bar);
+    document.body.classList.add('has-sticky-buy');
+    var barLink = bar.querySelector('#sticky-buy-link');
+    var barTotal = bar.querySelector('#sticky-buy-total');
+    function syncBar() {
+      var totalEl = document.getElementById('buy-total');
+      var priceEl = document.getElementById('buy-price')
+        || document.querySelector('.buy .price');
+      var text = '';
+      if (totalEl && totalEl.textContent.trim()
+          && totalEl.textContent.trim() !== '—') {
+        text = totalEl.textContent.trim();
+      } else if (priceEl) {
+        text = priceEl.textContent.trim();
+      }
+      if (text) barTotal.textContent = text;
+      bar.querySelector('small').textContent =
+        document.getElementById('buy-total') ? 'Total' : 'Harga';
+      barLink.setAttribute('href', link.getAttribute('href') || '#');
+      var off = link.classList.contains('is-disabled');
+      barLink.classList.toggle('is-disabled', off);
+      if (off) {
+        barLink.setAttribute('aria-disabled', 'true');
+        barLink.textContent = link.textContent.trim() || 'Stok kosong';
+      } else {
+        barLink.removeAttribute('aria-disabled');
+        barLink.textContent = 'Beli sekarang';
+      }
+    }
+    syncBar();
+    if ('MutationObserver' in window) {
+      var mo = new MutationObserver(syncBar);
+      mo.observe(link, { attributes: true, childList: true,
+        characterData: true, subtree: true });
+      var totalEl2 = document.getElementById('buy-total');
+      if (totalEl2) {
+        mo.observe(totalEl2, { childList: true, characterData: true,
+          subtree: true });
+      }
+      var priceEl2 = document.getElementById('buy-price')
+        || document.querySelector('.buy .price');
+      if (priceEl2) {
+        mo.observe(priceEl2, { childList: true, characterData: true,
+          subtree: true });
+      }
+    }
+    /* Qty berubah tanpa mutasi total (halaman muse): dengarkan juga. */
+    $$('.qty input, .qty button').forEach(function (el) {
+      el.addEventListener('input', function () { setTimeout(syncBar, 0); });
+      el.addEventListener('click', function () { setTimeout(syncBar, 0); });
+    });
+  }
+
   /* ---- Init ---- */
   initStock();
   initPromoCopy();
   initHeroFloats();
+  initSearch();
+  initPdLogo();
+  initStickyBar();
+  $$('.step, .feat').forEach(function (el) {
+    el.classList.add('reveal');
+  });
+  observeReveal(document);
   if (document.getElementById('recent-list')) {
     fetchRecent();
     /* Re-fetch diam-diam tiap 5 menit; render ulang tanpa animasi. */

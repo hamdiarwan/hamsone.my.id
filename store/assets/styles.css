@@ -542,3 +542,97 @@ html{scroll-padding-top:88px}
   .ready-now{padding:32px 0 28px}
   .ready-now .section-head{margin-bottom:20px}
 }
+
+/* ---- Paket interaktif 15 Des 2026 ----
+   Logo brand, reveal scroll, hover glow, skeleton, pencarian,
+   sticky buy bar HP, toast, indikator stok menipis, transisi
+   varian. Struktur/posisi tidak berubah; animasi hanya
+   transform/opacity dan mati di prefers-reduced-motion. */
+
+/* Logo brand putih di tengah banner kartu */
+.pcard-banner{position:relative}
+.pcard-logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;opacity:.94;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45));pointer-events:none;line-height:0}
+.pcard-logo svg{width:54px;height:54px}
+.pcard-brand,.pcard-banner .badge{position:relative;z-index:1}
+/* Logo besar halus di cover halaman produk */
+.pd-cover{position:relative;overflow:hidden}
+.pd-cover>*{position:relative;z-index:1}
+.pd-logo{position:absolute;right:28px;top:50%;transform:translateY(-50%);color:#fff;opacity:.16;pointer-events:none;line-height:0;z-index:0}
+.pd-logo svg{width:190px;height:190px}
+@media (max-width:640px){.pd-logo{right:8px}.pd-logo svg{width:120px;height:120px}}
+/* Logo kecil di kartu melayang hero */
+.float-logo{color:#fff;line-height:0;flex:none}
+.float-logo svg{width:26px;height:26px}
+
+/* Hover kartu: glow warna brand (--br dari kelas brand-*) */
+@media (hover:hover){
+  .pcard[class*="brand-"]:hover{box-shadow:0 18px 44px -14px rgba(var(--br),.5);border-color:rgba(var(--br),.45)}
+  .pcard:hover .pcard-logo{transform:translate(-50%,-50%) scale(1.08)}
+}
+.pcard-logo{transition:transform .3s ease}
+
+/* Reveal saat scroll */
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
+.reveal.in{opacity:1;transform:none}
+
+/* Animasi masuk hero (stagger halus) */
+@keyframes heroIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.hero-in>div:first-child>*{animation:heroIn .7s ease both}
+.hero-in>div:first-child>*:nth-child(2){animation-delay:.08s}
+.hero-in>div:first-child>*:nth-child(3){animation-delay:.16s}
+.hero-in>div:first-child>*:nth-child(4){animation-delay:.24s}
+.hero-in>div:first-child>*:nth-child(5){animation-delay:.32s}
+.hero-art{animation:heroIn .8s ease .18s both}
+
+/* Skeleton loading katalog */
+.skel-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.skel{border-radius:var(--r-xl);border:1px solid var(--line);background:var(--surface);overflow:hidden}
+.skel-banner{aspect-ratio:16/8;background:var(--surface-2)}
+.skel-body{padding:20px;display:grid;gap:12px}
+.skel-line{height:14px;border-radius:7px;background:var(--surface-3)}
+.skel-line.w60{width:60%}.skel-line.w40{width:40%}
+.skel-btn{height:40px;border-radius:999px;background:var(--surface-3);margin-top:8px}
+.skel-banner,.skel-line,.skel-btn{position:relative;overflow:hidden}
+.skel-banner::after,.skel-line::after,.skel-btn::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%);animation:shimmer 1.4s infinite;transform:translateX(-100%)}
+@keyframes shimmer{to{transform:translateX(100%)}}
+@media (max-width:1024px){.skel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.skel-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Pencarian produk */
+.search-box{position:relative;max-width:520px;margin:-18px 0 8px}
+.search-box svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+.search-box .input{padding-left:46px;border-radius:999px;height:52px;background:var(--surface)}
+.search-empty{padding:36px 24px;text-align:center;color:var(--muted);border:1px dashed var(--line-2);border-radius:var(--r-lg);margin-top:24px}
+
+/* Indikator stok menipis: titik badge berdenyut */
+.badge.low::before{animation:pulse 1.6s ease-in-out infinite}
+
+/* Transisi ganti varian (fade singkat, harga tanpa count-up) */
+@keyframes swapIn{from{opacity:.25;transform:translateY(4px)}to{opacity:1;transform:none}}
+.swap{animation:swapIn .3s ease}
+
+/* Toast */
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);z-index:200;background:var(--surface-3);color:var(--text);border:1px solid var(--line-2);border-radius:999px;padding:12px 22px;font-weight:700;font-size:.9rem;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;max-width:calc(100vw - 32px);text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* Sticky buy bar: hanya HP */
+.sticky-buy{display:none}
+@media (max-width:640px){
+  .sticky-buy{position:fixed;left:0;right:0;bottom:0;z-index:90;display:flex;align-items:center;gap:14px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(17,17,20,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line-2)}
+  .sticky-buy-price{display:grid;line-height:1.15;min-width:0}
+  .sticky-buy-price small{font-size:.72rem;color:var(--dim);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+  .sticky-buy-price b{font-size:1.12rem;letter-spacing:-.02em;white-space:nowrap}
+  .sticky-buy .btn{flex:1;height:50px}
+  body.has-sticky-buy{padding-bottom:86px}
+  body.has-sticky-buy .toast{bottom:104px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .reveal{opacity:1;transform:none;transition:none}
+  .hero-in>div:first-child>*,.hero-art{animation:none}
+  .skel-banner::after,.skel-line::after,.skel-btn::after{animation:none}
+  .badge.low::before{animation:none}
+  .swap{animation:none}
+  .pcard-logo{transition:none}
+  .toast{transition:none}
+}
