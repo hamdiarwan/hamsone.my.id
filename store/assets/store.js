@@ -1332,6 +1332,32 @@
     observeReveal(grid);
   }
 
+
+  /* Statistik kepercayaan beranda: angka live dari /api/products
+     (total sold_count semua produk, jumlah pilihan produk =
+     grup + Reff + ACC, produk ready = grup berstok + Reff/ACC
+     yang ready). API gagal = tanda strip tetap, tanpa angka karangan. */
+  function renderTrust() {
+    var soldEl = document.getElementById('trust-sold');
+    if (!soldEl) return;
+    var sold = 0;
+    Object.keys(CATALOG.byId).forEach(function (id) {
+      var n = CATALOG.byId[id].sold_count;
+      if (typeof n === 'number' && n > 0) sold += Math.floor(n);
+    });
+    var ready = CATALOG.groups.filter(function (g) {
+      return g.any_stock && !g.closed;
+    }).length;
+    ['muse-reff', 'muse-acc'].forEach(function (id) {
+      if (mainReady(CATALOG.byId[id])) ready += 1;
+    });
+    soldEl.textContent = sold.toLocaleString('id-ID') + '+';
+    var prodEl = document.getElementById('trust-products');
+    if (prodEl) prodEl.textContent = String(CATALOG.groups.length + 2);
+    var readyEl = document.getElementById('trust-ready');
+    if (readyEl) readyEl.textContent = String(ready);
+  }
+
   function renderCatalog() {
     var box = document.getElementById('catalog');
     if (!box) return;
@@ -1372,6 +1398,7 @@
       + 'Periksa koneksi internet kamu lalu muat ulang halaman ini.</p>';
     observeReveal(box);
     applySearch();
+    renderTrust();
   }
 
   /* SnK varian (live dari API, sudah tersanitasi di backend)
