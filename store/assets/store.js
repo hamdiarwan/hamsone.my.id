@@ -11,8 +11,11 @@
     netflix: { name: 'Netflix 30 Hari', unit: 'profile', price: 23000, max: 5, group: 'netflix', emoji: '🎬' },
     vidio: { name: 'Vidio Platinum Mobile 1B', unit: 'akun', price: 18000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
-    'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 }
+    'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 },
+    'muse-acc-4b': { name: 'Muse ACC + 4B', unit: 'akun', price: 15000, max: 10 }
   };
+  /* Produk akun siap pakai: pola stok/garansi sama. */
+  function isAcc(id) { return id === 'muse-acc' || id === 'muse-acc-4b'; }
   /* Kode referral Muse AI: selalu tepat 6 huruf/angka kapital
      (keputusan user 1 Des 2026 — link tidak lagi diterima). Satu
      konstanta supaya aturan ini gampang diubah di satu tempat. */
@@ -172,6 +175,7 @@
     if (id === 'netflix') return 'netflix';
     if (id === 'vidio') return 'vidio';
     if (id === 'muse-acc') return 'muse-acc';
+    if (id === 'muse-acc-4b') return 'muse-acc-4b';
     if (id === 'muse-reff') return 'muse-ai';
     /* Varian: halaman grupnya (mis. capcut-7-hari -> capcut). */
     var p = CATALOG.byId[id] || PRODUCTS[id];
@@ -334,7 +338,7 @@
             el.className = 'badge bad';
             el.textContent = 'Stok habis';
           }
-        } else if (p.id === 'muse-acc') {
+        } else if (isAcc(p.id)) {
           /* available_real null = stok belum diketahui (fail-open:
              anggap tersedia, backend jadi backstop). */
           if (typeof p.available_real === 'number' && p.available_real === 0) {
@@ -391,7 +395,7 @@
         } else if (p.id === 'vidio') {
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
-        } else if (p.id === 'muse-acc' && p.available_real === 0) {
+        } else if (isAcc(p.id) && p.available_real === 0) {
           /* Reff sengaja tidak masuk sini: available_real 0 dari API
              untuk reff BUKAN stok habis. */
           btn.classList.add('is-disabled');
@@ -399,7 +403,7 @@
           btn.textContent = 'Stok habis';
           var accNote = $('#stock-note');
           if (accNote) accNote.hidden = false;
-        } else if (p.id === 'muse-acc') {
+        } else if (isAcc(p.id)) {
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
         } else if (p.kind === 'variant' && p.available_real <= 0) {
@@ -585,8 +589,11 @@
   };
   var MAIN_CARDS = {
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
-    'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 }
+    'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 },
+    'muse-acc-4b': { name: 'Muse ACC + 4B', unit: 'akun', price: 15000, max: 10 }
   };
+  /* Produk akun siap pakai: pola stok/garansi sama. */
+  function isAcc(id) { return id === 'muse-acc' || id === 'muse-acc-4b'; }
   /* Kode referral Muse AI: selalu tepat 6 huruf/angka kapital
      (keputusan user 1 Des 2026 — link tidak lagi diterima). Satu
      konstanta supaya aturan ini gampang diubah di satu tempat. */
@@ -746,6 +753,7 @@
     if (id === 'netflix') return 'netflix';
     if (id === 'vidio') return 'vidio';
     if (id === 'muse-acc') return 'muse-acc';
+    if (id === 'muse-acc-4b') return 'muse-acc-4b';
     if (id === 'muse-reff') return 'muse-ai';
     /* Varian: halaman grupnya (mis. capcut-7-hari -> capcut). */
     var p = CATALOG.byId[id] || PRODUCTS[id];
@@ -908,7 +916,7 @@
             el.className = 'badge bad';
             el.textContent = 'Stok habis';
           }
-        } else if (p.id === 'muse-acc') {
+        } else if (isAcc(p.id)) {
           /* available_real null = stok belum diketahui (fail-open:
              anggap tersedia, backend jadi backstop). */
           if (typeof p.available_real === 'number' && p.available_real === 0) {
@@ -965,7 +973,7 @@
         } else if (p.id === 'vidio') {
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
-        } else if (p.id === 'muse-acc' && p.available_real === 0) {
+        } else if (isAcc(p.id) && p.available_real === 0) {
           /* Reff sengaja tidak masuk sini: available_real 0 dari API
              untuk reff BUKAN stok habis. */
           btn.classList.add('is-disabled');
@@ -973,7 +981,7 @@
           btn.textContent = 'Stok habis';
           var accNote = $('#stock-note');
           if (accNote) accNote.hidden = false;
-        } else if (p.id === 'muse-acc') {
+        } else if (isAcc(p.id)) {
           btn.classList.remove('is-disabled');
           btn.removeAttribute('aria-disabled');
         } else if (p.kind === 'variant' && p.available_real <= 0) {
@@ -1167,6 +1175,11 @@
       brand: 'Muse AI', cls: 'brand-muse', href: 'muse-acc', unit: 'akun',
       blurb: 'Akun siap pakai berisi 31B token, login OTP via mailbox.',
       meta: '31B token · dikirim instan · garansi 12 jam'
+    },
+    'muse-acc-4b': {
+      brand: 'Muse AI', cls: 'brand-muse', href: 'muse-acc-4b', unit: 'akun',
+      blurb: 'Akun siap pakai berisi 4B token, login OTP via mailbox.',
+      meta: '4B token · dikirim instan · garansi 12 jam'
     }
   };
 
@@ -1309,7 +1322,7 @@
         html: groupCard(g, price)
       });
     });
-    [['muse-reff', 1], ['muse-acc', 2]].forEach(function (pair) {
+    [['muse-reff', 1], ['muse-acc', 2], ['muse-acc-4b', 2]].forEach(function (pair) {
       var p = CATALOG.byId[pair[0]];
       if (mainReady(p) && MAIN_CARDS[p.id]) {
         items.push({
@@ -1348,12 +1361,12 @@
     var ready = CATALOG.groups.filter(function (g) {
       return g.any_stock && !g.closed;
     }).length;
-    ['muse-reff', 'muse-acc'].forEach(function (id) {
+    ['muse-reff', 'muse-acc', 'muse-acc-4b'].forEach(function (id) {
       if (mainReady(CATALOG.byId[id])) ready += 1;
     });
     soldEl.textContent = sold.toLocaleString('id-ID') + '+';
     var prodEl = document.getElementById('trust-products');
-    if (prodEl) prodEl.textContent = String(CATALOG.groups.length + 2);
+    if (prodEl) prodEl.textContent = String(CATALOG.groups.length + 3);
     var readyEl = document.getElementById('trust-ready');
     if (readyEl) readyEl.textContent = String(ready);
   }
@@ -1365,7 +1378,7 @@
       ? CATALOG.categories
       : ['Streaming', 'AI', 'Musik', 'Editing & Desain', 'Lainnya'];
     var html = cats.map(function (cat) {
-      var mains = ['muse-reff', 'muse-acc']
+      var mains = ['muse-reff', 'muse-acc', 'muse-acc-4b']
         .map(function (id) { return CATALOG.byId[id]; })
         .filter(function (p) {
           return p && p.category === cat && MAIN_CARDS[p.id];
@@ -1648,7 +1661,7 @@
        menjawab, tombol mengikuti aturan kode saja (checkout tetap
        tidak bisa lolos karena backend menolak ordernya). */
     var supplierDown = false;
-    var supplierNote = productId === 'muse-acc' ? $('#acc-note') : $('#reff-note');
+    var supplierNote = isAcc(productId) ? $('#acc-note') : $('#reff-note');
     function syncReff() {
       if (!noteInput) return;
       var upper = noteInput.value.toUpperCase();
@@ -1691,7 +1704,7 @@
     /* B2: batasi qty ke stok tersedia (available_real dari API).
        Berlaku untuk Netflix, Vidio, dan Akun Muse AI. Reff tidak punya
        batas stok, jadi tidak di-clamp. */
-    if (productId === 'netflix' || productId === 'vidio' || productId === 'muse-acc') {
+    if (productId === 'netflix' || productId === 'vidio' || isAcc(productId)) {
       api('/api/products').then(function (data) {
         var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
         /* SnK Netflix live (tersanitasi backend) di panel beli. */
@@ -1727,7 +1740,7 @@
        Berlaku untuk reff dan Akun Muse AI. Bila API gagal,
        fail-open: tombol mengikuti aturan biasa, backend tetap
        menolak ordernya. */
-    if (productId === 'muse-reff' || productId === 'muse-acc') {
+    if (productId === 'muse-reff' || isAcc(productId)) {
       api('/api/products').then(function (data) {
         var found = (data.products || []).filter(function (p) { return p.id === productId; })[0];
         if (!found || found.supplier_available !== false) return;
@@ -1817,7 +1830,7 @@
       summaryBox.innerHTML =
         '<div class="row" style="gap:14px">' + ico + '<div><b>' + esc(product.name) + '</b>' +
         '<div class="dim" style="font-size:.84rem">' + qty + ' ' + product.unit +
-        (productId === 'vidio' ? ' · Garansi 25–30 hari' : productId === 'muse-acc' ? ' · Garansi 12 jam' : isVariant ? (product.store_warranty_days ? ' · Garansi toko ' + product.store_warranty_days + ' hari' : ' · Garansi mengikuti SnK') : '') + '</div></div></div>' +
+        (productId === 'vidio' ? ' · Garansi 25–30 hari' : isAcc(productId) ? ' · Garansi 12 jam' : isVariant ? (product.store_warranty_days ? ' · Garansi toko ' + product.store_warranty_days + ' hari' : ' · Garansi mengikuti SnK') : '') + '</div></div></div>' +
         '<div class="divider"></div>' +
         '<div class="kv"><span>Harga</span><span>' + qty + ' × ' + rp(product.price) + '</span></div>' +
         (voucher ? '<div class="kv"><span>Diskon voucher (' + esc(voucher.code) + ')</span><span>−' + rp(discount) + '</span></div>' : '') +
@@ -1893,14 +1906,14 @@
         }
         /* Guard Akun Muse AI: stok habis (available_real 0) atau
            pembelian ditutup sementara — tombol Bayar nonaktif. */
-        if (productId === 'muse-acc' && found.available_real === 0) {
+        if (isAcc(productId) && found.available_real === 0) {
           submitBtn.disabled = true;
           errBox.textContent = 'Stok produk ini sedang habis. Coba lagi nanti atau hubungi admin.';
           errBox.classList.add('on');
         }
-        if (productId === 'muse-acc' && found.supplier_available === false) {
+        if (isAcc(productId) && found.supplier_available === false) {
           submitBtn.disabled = true;
-          errBox.textContent = 'Pembelian Muse ACC + 31B ditutup sementara, coba lagi nanti.';
+          errBox.textContent = 'Pembelian ' + found.name + ' ditutup sementara, coba lagi nanti.';
           errBox.classList.add('on');
         }
         /* Guard Vidio: stok habis (available_real 0) — tombol Bayar
@@ -2267,10 +2280,10 @@
           }
           /* Tanpa field akun terstruktur: jatuh ke p.message di bawah. */
         }
-        if (p.product === 'muse-acc' && Array.isArray(p.accounts) && p.accounts.length) {
+        if (isAcc(p.product) && Array.isArray(p.accounts) && p.accounts.length) {
           var accCards = p.accounts.map(function (a, i) {
             if (!a || typeof a !== 'object') return '';
-            var title = 'Muse ACC + 31B' + (p.accounts.length > 1 ? ' #' + (i + 1) : '');
+            var title = (p.product === 'muse-acc-4b' ? 'Muse ACC + 4B' : 'Muse ACC + 31B') + (p.accounts.length > 1 ? ' #' + (i + 1) : '');
             var rows = '';
             if (a.email) {
               rows += '<div class="copy"><div><small>Email</small><code>' + esc(a.email) + '</code></div>' +
@@ -2518,12 +2531,13 @@
   }
 
   /* ---- Hero: kartu melayang mengikuti produk aktif ---- */
-  var HERO_ORDER = ['netflix', 'vidio', 'muse-reff', 'muse-acc'];
+  var HERO_ORDER = ['netflix', 'vidio', 'muse-reff', 'muse-acc', 'muse-acc-4b'];
   var HERO_FLOATS = {
     'netflix': {cls:'n', brand:'NETFLIX', brandCls:'brand-n', badge:'4K UHD', badgeCls:'plain', unit:'/ profile', desc:'Pilihan durasi 3/7/30/60/90 hari · Garansi mengikuti SnK'},
     'vidio': {cls:'v', brand:'VIDIO', brandCls:'brand-v', badge:'Mobile 1B', badgeCls:'plain', unit:'/ akun', desc:'Platinum Mobile · Garansi 25–30 hari'},
     'muse-reff': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'Reff', badgeCls:'plain lime', unit:'/ reff', desc:'Tinggal kirim link referral kamu'},
-    'muse-acc': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 31B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'}
+    'muse-acc': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 31B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'},
+    'muse-acc-4b': {cls:'m', brand:'Muse AI', brandCls:'brand-m', badge:'ACC + 4B', badgeCls:'plain lime', unit:'/ akun', desc:'Akun siap pakai · Garansi 12 jam'}
   };
   function heroFloatCard(p) {
     var f = HERO_FLOATS[p.id] || {cls:'g', brand:p.name, brandCls:'brand-m', badge:'', badgeCls:'plain', unit:p.kind === 'account' ? '/ akun' : p.kind === 'reff' ? '/ reff' : '', desc:''};
@@ -2777,6 +2791,7 @@
   if (page === 'product-vidio') initProductPage('vidio');
   if (page === 'product-reff') initProductPage('muse-reff');
   if (page === 'product-acc') initProductPage('muse-acc');
+  if (page === 'product-acc-4b') initProductPage('muse-acc-4b');
   if (page === 'product-group') {
     initGroupPage(document.body.getAttribute('data-group'));
   }
