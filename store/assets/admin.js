@@ -585,7 +585,7 @@
         if (!maxUses || maxUses < 1) { showNote("Stok pemakaian harus bilangan bulat minimal 1."); return; }
         var tieredBox = $("#voucher-tiered");
         var isTiered = !!(tieredBox && tieredBox.checked);
-        if (isTiered && pct !== 15) { showNote("Voucher bertingkat harus memakai diskon dasar 15%."); return; }
+        if (isTiered && pct !== 10) { showNote("Voucher bertingkat harus memakai diskon dasar 10%."); return; }
         var btn = addForm.querySelector("button[type=submit]");
         btn.disabled = true; btn.textContent = "Menyimpan…";
         api("/api/admin/vouchers", { method: "POST", body: { code: code, discount_pct: pct, max_uses: maxUses, is_tiered: isTiered } })
