@@ -8,7 +8,7 @@
   var WA_ADMIN = 'https://wa.me/6281289002318';
 
   var PRODUCTS = {
-    netflix: { name: 'Netflix 30 Hari', unit: 'profile', price: 23000, max: 5, group: 'netflix', emoji: '🎬' },
+    netflix: { name: 'Netflix 30 Hari', unit: 'profile', price: 24000, max: 5, group: 'netflix', emoji: '🎬' },
     vidio: { name: 'Vidio Platinum Mobile 1B', unit: 'akun', price: 18000, max: 999 },
     'muse-reff': { name: 'Reff Muse AI', unit: 'reff', price: 1800, max: 500 },
     'muse-acc': { name: 'Muse ACC + 31B', unit: 'akun', price: 50000, max: 10 },
