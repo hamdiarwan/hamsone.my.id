@@ -65,10 +65,11 @@
   <section class="otp-card" id="state-code" hidden>
     <span class="otp-badge ok">Kode aktif</span>
     <h1>Kode masuk kamu</h1>
-    <p>Masukkan kode ini di layar login Netflix sekarang. Jangan tutup halaman ini sebelum berhasil masuk.</p>
-    <div class="otp-code">482913</div>
+    <p>Masukkan kode ini di layar login Netflix sekarang. Jangan tutup halaman ini sebelum berhasil masuk. Kalau kamu minta kode lagi di Netflix, kode barunya akan muncul di halaman ini juga selama waktunya masih jalan.</p>
+    <div id="code-list"><div class="otp-code">482913</div></div>
     <div class="otp-timer" id="timer-code">05:00</div>
     <div class="otp-timer-label">sisa waktu sebelum kode hangus</div>
+    <button class="otp-btn ghost" id="btn-resend" type="button">Simulasi: minta kode lagi di Netflix</button>
     <button class="otp-btn ghost" id="btn-back" type="button">Simulasi: tab ini ketutup</button>
   </section>
 
@@ -101,6 +102,6 @@
     </div>
   </div>
 </div>
-<script src="assets/otp-demo.js?v=1"></script>
+<script src="assets/otp-demo.js?v=2"></script>
 </body>
 </html>

@@ -59,6 +59,22 @@
     start();
   }
 
+  var resendCount = 0;
+  document.getElementById('btn-resend').addEventListener('click', function () {
+    resendCount += 1;
+    var codes = ['731205', '905418', '664027'];
+    var list = document.getElementById('code-list');
+    var prev = list.querySelectorAll('.otp-code');
+    prev.forEach(function (el) {
+      el.style.opacity = '.45';
+      el.style.textDecoration = 'line-through';
+    });
+    var div = document.createElement('div');
+    div.className = 'otp-code';
+    div.textContent = codes[(resendCount - 1) % codes.length];
+    list.appendChild(div);
+  });
+
   document.getElementById('btn-reveal').addEventListener('click', reveal);
   document.getElementById('btn-reopen').addEventListener('click', reveal);
   document.getElementById('btn-back').addEventListener('click', function () {
